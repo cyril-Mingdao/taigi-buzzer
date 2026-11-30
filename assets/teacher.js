@@ -9,8 +9,8 @@ import {
   serverNow, esc, $, toast, ask, playerLabel, groupLabel, byGroupSeat, playerSorter, rankBuzzes, leaderboard,
   DEFAULT_META, GROUP_MODES, PENALTIES, QTYPES, optionList, optionText, isChoice,
   groupCap, groupScored, CORRECT_PTS, roundPoints, isMulti, isSpell, isSort, isSortCode, sortChipsHTML, SORT_N, answerMatches, SAVE_ENDPOINT, googleAccessToken, OTHER_CLASS, cleanClassName, rocDate,
-} from './core.js?v=47';
-import { parseTailo, encode, decode, spellText, spellChipHTML, spellParts, initialCat, finalCat, toneFinal, SPELL_PTS } from './spell.js?v=47';
+} from './core.js?v=48';
+import { parseTailo, encode, decode, spellText, spellChipHTML, spellParts, initialCat, finalCat, toneFinal, SPELL_PTS } from './spell.js?v=48';
 
 /* ══ 登入關卡 ══════════════════════════════════════════════════════ */
 
@@ -213,7 +213,20 @@ export function makeActions(fb, rid, getState) {
 
   return {
     open: () => meta({ phase: 'game', state: 'open', openAt: fb.serverTimestamp() }),
-    lock: () => meta({ state: 'locked' }),
+    /** v48：已鎖定時再按「鎖定」＝解除鎖定（重新開放作答；有設倒數秒數就重新倒數）。已公布標準答案則不能解除。 */
+    lock() {
+      const m = getState().meta;
+      if (m.state === 'locked' && m.phase !== 'ended') {
+        if (m.answer) return toast('已公布標準答案，不能解除鎖定');
+        return meta({ state: 'open', openAt: fb.serverTimestamp() });
+      }
+      if (m.state === 'open') return meta({ state: 'locked' });
+    },
+    /** v48：控制區 10／20／30 秒倒數鈕——再按同一顆＝取消（不限時）；選了會一直套用到後面的題目。 */
+    setCountdown(sec) {
+      const cur = Number(getState().meta.countdownSec) || 0;
+      return meta({ countdownSec: cur === sec ? 0 : sec });
+    },
     /** v46：本題有人作答卻還沒選標準答案（搶答題：有人搶答卻還沒按 ✓／✗）就按下一題 → 先提示，避免分數沒加到。 */
     async next() {
       const s = getState();
@@ -389,9 +402,10 @@ export function runJobs(s, act) {
   if (!s) return;
   const m = s.meta;
   if (m.state === 'open' && m.countdownSec > 0 && typeof m.openAt === 'number'
-      && serverNow() >= m.openAt + m.countdownSec * 1000 && runJobs.lockedRound !== m.round) {
-    runJobs.lockedRound = m.round;
-    act.lock();
+      && serverNow() >= m.openAt + m.countdownSec * 1000 && runJobs.lockedKey !== `${m.round}:${m.openAt}`) {
+    // v48：以「題號＋開放時間」記錄已自動鎖定過，解除鎖定（openAt 更新）後倒數到了還會再鎖一次
+    runJobs.lockedKey = `${m.round}:${m.openAt}`;
+    act.setMeta({ state: 'locked' });
   }
   if (m.joinMode === 'auto' && Object.values(s.players).some((p) => !p.approved)) {
     if (!runJobs.busy) { runJobs.busy = true; act.approveAll().finally(() => { runJobs.busy = false; }); }
@@ -405,7 +419,7 @@ export function remainingSec(m) {
 }
 
 export const STATE_TEXT = { idle: '準備中', open: '搶答中', locked: '已鎖定' };
-export { qtypeLabel } from './core.js?v=47';
+export { qtypeLabel } from './core.js?v=48';
 export const stateText = (m) => (m.phase === 'ended' ? '活動結束'
   : m.state === 'open' && isChoice(m) ? '作答中' : STATE_TEXT[m.state]);
 
@@ -441,7 +455,7 @@ export function orderHTML(s, { judging = true, big = false } = {}) {
   return `<ol class="order${big ? ' big' : ''}">${s.ranked.map((it, i) => {
     const p = it.player;
     const j = s.judges[it.uid];
-    const dt = typeof s.meta.openAt === 'number' ? ((it.at - s.meta.openAt) / 1000).toFixed(2) : '';
+    const dt = typeof s.meta.openAt === 'number' ? (Math.max(0, it.at - s.meta.openAt) / 1000).toFixed(2) : '';
     const cls = [it.uid === turn ? 'first' : '', j === 'wrong' ? 'wrong' : '', j === 'right' ? 'right' : ''].join(' ');
     return `<li class="${cls}">
       <span class="rank">${i + 1}</span>
@@ -664,11 +678,14 @@ export function controlsHTML(s) {
     ${modeSeg}
     <div class="ctl-main">
       ${btn('open', choice ? '▶ 開始作答' : '▶ 開始搶答', 'btn-yellow big', m.state !== 'idle')}
-      ${btn('lock', '■ 鎖定', 'big', m.state !== 'open')}
+      ${m.state === 'locked' ? btn('lock', '🔓 解除鎖定', 'big unlock', !!m.answer) : btn('lock', '■ 鎖定', 'big', m.state !== 'open')}
       ${btn('next', '↻ 下一題', 'big')}
     </div>
     ${reveal}
-    <div class="row end-row">${btn('end', '🏁 結束活動', 'danger')}</div>`;
+    <div class="row end-row">
+      <div class="cd-seg" title="倒數秒數：按開始作答後倒數，時間到自動鎖定；再按一次取消">${[10, 20, 30].map((sec) =>
+        btn('cdsel', `⏱ ${sec}`, Number(m.countdownSec) === sec ? 'btn-yellow' : '', false, `data-v="${sec}" aria-pressed="${Number(m.countdownSec) === sec}"`)).join('')}</div>
+      ${btn('end', '🏁 結束活動', 'danger')}</div>`;
 }
 
 export function playersHTML(s) {
@@ -906,6 +923,7 @@ export function bindControls(root, act, { onCleared } = {}) {
     if (a === 'reveal') return act.reveal(v);
     if (a === 'qtype') return act.setQtype(v);
     if (a === 'multi') return act.setMulti(v === '1');
+    if (a === 'cdsel') return act.setCountdown(Number(v));
     if (a === 'kpick' || a === 'kreveal') {
       const panel = b.closest('.reveal');
       const m = act.getMeta();

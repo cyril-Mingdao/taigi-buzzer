@@ -610,3 +610,16 @@ body:has(.sort-ghost) { cursor: grabbing; user-select: none; -webkit-user-select
 .gcards:not(.solo) .pcard:nth-child(odd) { grid-column: 2; }
 .gcards:not(.solo) .pcard:nth-child(even) { grid-column: 3; }
 .gcards.measure .pcard { justify-self: start; }
+
+/* ── v48：結束活動左邊的 10／20／30 秒倒數鈕（單選、再按取消） ── */
+.end-row { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 6px; align-items: stretch; }
+.end-row .cd-seg { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.end-row .cd-seg .btn, .end-row > .btn { width: 100%; min-width: 0; padding-left: 2px; padding-right: 2px; white-space: nowrap; }
+.ctl-main .btn.unlock { border-color: var(--yellow); color: var(--yellow); }
+.ctl-main .btn.unlock:disabled { border-color: var(--muted); color: var(--muted); }
+/* 學生手機：右上角倒數（最後 5 秒變紅閃動） */
+.stu-cd { position: fixed; top: 64px; right: 12px; z-index: 50; background: var(--yellow); color: var(--black); font-weight: 900; font-size: 1.6rem; line-height: 1; padding: 8px 14px; border-radius: 999px; box-shadow: 0 4px 14px rgba(0,0,0,.4); font-variant-numeric: tabular-nums; }
+.stu-cd[hidden] { display: none; }
+.stu-cd.hurry { background: var(--red); color: var(--white); animation: cdpulse 1s ease-in-out infinite; }
+.stu-cd.over { background: #2A2A2A; color: var(--white); }
+@keyframes cdpulse { 50% { opacity: .55; } }

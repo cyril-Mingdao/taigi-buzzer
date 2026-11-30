@@ -15,8 +15,8 @@
 <meta name="copyright" content="© 2026 詹宗龍（臺中明道中學）。保留一切權利。">
 <title>學生模式</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>💭</text></svg>">
-<link rel="stylesheet" href="assets/app.css?v=47">
-<link rel="stylesheet" href="assets/spell.css?v=47">
+<link rel="stylesheet" href="assets/app.css?v=48">
+<link rel="stylesheet" href="assets/spell.css?v=48">
 </head>
 <body>
 <main class="stu" id="main"><p class="muted center">載入中…</p></main>
@@ -27,11 +27,11 @@ import {
   DEPARTMENTS, OTHER_CLASS, DEFAULT_META, groupLabel, rankBuzzes, groupCap, groupScored,
   optionList, optionText, isChoice, isMulti, isSpell, choicePoints, roundPoints, leaderboard, CORRECT_PTS,
   isSort, SORT_N, SORT_COLORS, answerMatches, closestKey,
-} from './assets/core.js?v=47';
+} from './assets/core.js?v=48';
 import {
   INITIAL_ROWS, FINAL_TABS, TONES, GROUP_COLORS, initialCat, finalCat, toneFinal, encode, decode, spellText, spellParts,
-} from './assets/spell.js?v=47';
-import { sound } from './assets/sound.js?v=47';
+} from './assets/spell.js?v=48';
+import { sound } from './assets/sound.js?v=48';
 
 const main = $('#main');
 const params = new URL(location.href).searchParams;
@@ -121,6 +121,21 @@ async function boot() {
   }, (e) => { main.innerHTML = `<div class="card center"><h2>無法讀取教室</h2><p>${esc(authErrorText(e))}</p></div>`; });
 
   setInterval(() => { if (s && s.foul && !isChoice(s.meta)) render(); }, 250);
+  // v48：老師按 10／20／30 秒倒數鈕時，學生手機右上角顯示剩餘秒數（時間到由老師端自動鎖定）
+  const cdBox = document.createElement('div');
+  cdBox.className = 'stu-cd'; cdBox.hidden = true; cdBox.setAttribute('aria-live', 'off');
+  document.body.appendChild(cdBox);
+  setInterval(() => {
+    const m = s && s.meta;
+    const on = m && m.phase === 'game' && m.state === 'open' && m.countdownSec > 0 && typeof m.openAt === 'number' && s.me && s.me.approved;
+    if (!on) { cdBox.hidden = true; return; }
+    const left = Math.max(0, Math.ceil((m.openAt + m.countdownSec * 1000 - serverNow()) / 1000));
+    const txt = left > 0 ? `⏱ ${left}` : '⏱ 時間到';
+    if (cdBox.textContent !== txt) cdBox.textContent = txt;
+    cdBox.classList.toggle('hurry', left > 0 && left <= 5);
+    cdBox.classList.toggle('over', left === 0);
+    cdBox.hidden = false;
+  }, 200);
 
   function effects() {
     const m = s.meta;

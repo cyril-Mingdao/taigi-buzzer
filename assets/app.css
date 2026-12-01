@@ -1,4 +1,4 @@
-/*! 台語課堂搶答 — © 2026 詹宗龍（臺中明道中學）保留一切權利。 */
+/*! 台語線頂答題 — © 2026 詹宗龍（臺中明道中學）保留一切權利。 */
 :root {
   --black: #111111;
   --yellow: #FFD400;
@@ -9,7 +9,7 @@
   --green: #2e9e4f;
   --red: #d64545;
   --radius: 14px;
-  font-family: "Noto Sans TC", "Microsoft JhengHei", system-ui, sans-serif;
+  font-family: "TaigiLo", "Noto Sans TC", "Microsoft JhengHei", system-ui, sans-serif;
 }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }

@@ -1,4 +1,4 @@
-/*! 台語課堂搶答 — © 2026 詹宗龍（臺中明道中學）保留一切權利。 */
+/*! 台語線頂答題 — © 2026 詹宗龍（臺中明道中學）保留一切權利。 */
 /**
  * core.js — 三個頁面共用：Firebase 初始化、登入、教室碼、班級清單、伺服器時間、小工具。
  *
@@ -9,11 +9,11 @@
  *     學生頁用獨立的 Firebase app 名稱，才不會跟同一台電腦上的教師登入狀態互相覆蓋。
  */
 
-import { spellPoints, spellText, isSpellCode } from './spell.js?v=49';
+import { spellPoints, spellText, isSpellCode } from './spell.js?v=51';
 
 const SDK = 'https://www.gstatic.com/firebasejs/10.12.5';
 /** 網站版本：改版時連同各頁 import 的 ?v= 一起調高，手機才不會讀到快取舊檔 */
-export const APP_VERSION = '49';
+export const APP_VERSION = '51';
 
 export const TEACHERS = [
   'cyril@ms.mingdao.edu.tw',

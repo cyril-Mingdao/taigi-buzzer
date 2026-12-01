@@ -1,4 +1,4 @@
-/*! 台語課堂搶答 — © 2026 詹宗龍（臺中明道中學）保留一切權利。 */
+/*! 台語線頂答題 — © 2026 詹宗龍（臺中明道中學）保留一切權利。 */
 /**
  * teacher.js — 投影頁（index.html）與手機遙控頁（remote.html）共用的教師端邏輯：
  * 登入關卡、教室訂閱、各種操作、控制面板、自動工作（倒數到時鎖定、自動核准）。
@@ -9,8 +9,8 @@ import {
   serverNow, esc, $, toast, ask, playerLabel, groupLabel, byGroupSeat, playerSorter, rankBuzzes, leaderboard,
   DEFAULT_META, GROUP_MODES, PENALTIES, QTYPES, optionList, optionText, isChoice,
   groupCap, groupScored, CORRECT_PTS, roundPoints, isMulti, isSpell, isSort, isSortCode, sortChipsHTML, SORT_N, answerMatches, SAVE_ENDPOINT, googleAccessToken, OTHER_CLASS, cleanClassName, rocDate,
-} from './core.js?v=49';
-import { parseTailo, encode, decode, spellText, spellChipHTML, spellParts, initialCat, finalCat, toneFinal, SPELL_PTS } from './spell.js?v=49';
+} from './core.js?v=51';
+import { parseTailo, encode, decode, spellText, spellChipHTML, spellParts, initialCat, finalCat, toneFinal, SPELL_PTS } from './spell.js?v=51';
 
 /* ══ 登入關卡 ══════════════════════════════════════════════════════ */
 
@@ -421,7 +421,7 @@ export function remainingSec(m) {
 }
 
 export const STATE_TEXT = { idle: '準備中', open: '搶答中', locked: '已鎖定' };
-export { qtypeLabel } from './core.js?v=49';
+export { qtypeLabel } from './core.js?v=51';
 export const stateText = (m) => (m.phase === 'ended' ? '活動結束'
   : m.state === 'open' && isChoice(m) ? '作答中' : STATE_TEXT[m.state]);
 
@@ -1090,7 +1090,7 @@ export function buildScoreFiles(s, when = new Date()) {
   // 教師名取建房帳號的 Google 顯示名稱；沒有顯示名稱時用信箱 @ 前面那段
   const teacher = cleanClassName(String(s.meta.ownerName || '').split('@')[0]) || '老師';
   const csv = [
-    ['台語課堂搶答成績', `班級 ${className}`, `教室 ${s.rid}`, `題數 ${s.meta.round}`, when.toLocaleString('zh-TW', { hour12: false })],
+    ['台語線頂答題成績', `班級 ${className}`, `教室 ${s.rid}`, `題數 ${s.meta.round}`, when.toLocaleString('zh-TW', { hour12: false })],
     ['名次', '學生班級', '姓名', '組別', '總分', '答對題數', '作答次數', ...roundHead],
     ...rows,
   ].map((r) => r.map(csvCell).join(',')).join('\r\n');

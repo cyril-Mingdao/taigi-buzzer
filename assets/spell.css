@@ -1,4 +1,4 @@
-/*! 台語課堂搶答・拼音題 — © 2026 詹宗龍（臺中明道中學）保留一切權利。 */
+/*! 台語線頂答題・拼音題 — © 2026 詹宗龍（臺中明道中學）保留一切權利。 */
 
 /* ══ 小色塊（名單、統計清單、預覽） ══ */
 .sp-chip { display: inline-flex; align-items: stretch; gap: 3px; font-weight: 900; line-height: 1; vertical-align: middle; }
@@ -58,8 +58,8 @@
 /* ══ 學生：拼音作答（一律橫式全螢幕；沿用拼音答題 v10 版面） ══ */
 #sp { position: fixed; top: 0; left: 0; transform-origin: 0 0; overflow: hidden; background: var(--black); color: var(--white); z-index: 30;
   user-select: none; -webkit-user-select: none; touch-action: manipulation; -webkit-tap-highlight-color: transparent;
-  font-family: 'Noto Sans', 'Noto Sans TC', 'Segoe UI', 'Microsoft JhengHei', sans-serif; }
-#sp button { font-family: inherit; color: inherit; border: none; background: none; cursor: pointer; padding: 0; }
+  font-family: "TaigiLo", 'Noto Sans', 'Noto Sans TC', 'Segoe UI', 'Microsoft JhengHei', sans-serif; }
+#sp button { font-family: "TaigiLo",  inherit; color: inherit; border: none; background: none; cursor: pointer; padding: 0; }
 .sp-compose { position: absolute; inset: 0; display: flex; flex-direction: column; padding: .35rem .5rem .45rem; gap: .35rem; }
 .sp-top { flex: 0 0 auto; display: flex; align-items: center; gap: .45rem; height: 2.6rem; }
 .sp-who { height: 100%; display: flex; align-items: center; padding: 0 .7rem; border-radius: .5rem; font-weight: 800; font-size: .95rem; white-space: nowrap; max-width: 9rem; overflow: hidden; text-overflow: ellipsis; border: 2px solid var(--yellow); color: var(--yellow); }
@@ -85,11 +85,11 @@
   background: var(--grey-d); border: 2px solid #3A3A3A; border-radius: .45rem; font-weight: 800; font-size: 1.2rem; line-height: 1; color: var(--white); transition: transform .08s; }
 #sp .sp-tile:active { transform: scale(.94); }
 #sp .sp-tile.selected { background: var(--yellow); border-color: var(--yellow); color: var(--black); }
-#sp .sp-tile.zero { font-size: 1rem; font-family: 'Noto Sans TC', sans-serif; }
+#sp .sp-tile.zero { font-size: 1rem; font-family: "TaigiLo", 'Noto Sans TC', sans-serif; }
 .sp-lbl { display: inline-block; white-space: nowrap; }
 .sp-fscroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; position: relative; padding-right: .15rem; }
 .sp-fsec { padding-bottom: .5rem; }
-.sp-fsec-title { position: sticky; top: 0; z-index: 1; background: #1A1A1A; padding: .15rem 0 .25rem; font-family: 'Noto Sans TC', sans-serif; font-weight: 800; font-size: .8rem; color: var(--yellow); display: flex; align-items: center; gap: .4rem; }
+.sp-fsec-title { position: sticky; top: 0; z-index: 1; background: #1A1A1A; padding: .15rem 0 .25rem; font-family: "TaigiLo", 'Noto Sans TC', sans-serif; font-weight: 800; font-size: .8rem; color: var(--yellow); display: flex; align-items: center; gap: .4rem; }
 .sp-fsec-title::after { content: ''; flex: 1; height: 2px; background: #3A3A3A; }
 .sp-fgrid { display: grid; grid-template-columns: repeat(var(--final-cols, 6), 1fr); gap: .3rem; }
 #sp .sp-fgrid .sp-tile { height: 2.9rem; }
@@ -104,15 +104,15 @@
 
 /* ══ 學生：送出後舉牌 ══ */
 .sp-result { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 2.6rem 0 2.6rem; background: var(--black); }
-.sp-rgroup { position: absolute; top: .6rem; left: 50%; transform: translateX(-50%); white-space: nowrap; padding: .25rem 1rem; border-radius: .5rem; font-family: 'Noto Sans TC', sans-serif; font-weight: 800; font-size: 1.4rem; line-height: 1.3; border: 2px solid rgba(255,255,255,.85); }
-.sp-rtone { position: absolute; bottom: .5rem; right: .8rem; display: flex; align-items: center; gap: .4rem; font-weight: 800; font-size: 1.1rem; font-family: 'Noto Sans TC', sans-serif; }
+.sp-rgroup { position: absolute; top: .6rem; left: 50%; transform: translateX(-50%); white-space: nowrap; padding: .25rem 1rem; border-radius: .5rem; font-family: "TaigiLo", 'Noto Sans TC', sans-serif; font-weight: 800; font-size: 1.4rem; line-height: 1.3; border: 2px solid rgba(255,255,255,.85); }
+.sp-rtone { position: absolute; bottom: .5rem; right: .8rem; display: flex; align-items: center; gap: .4rem; font-weight: 800; font-size: 1.1rem; font-family: "TaigiLo", 'Noto Sans TC', sans-serif; }
 .sp-rtone b { display: inline-flex; align-items: center; justify-content: center; width: 2.4rem; height: 2.4rem; border-radius: 50%; background: var(--yellow); color: var(--black); font-size: 1.5rem; }
-.sp-rstatus { position: absolute; bottom: .6rem; left: .8rem; right: 7rem; font-family: 'Noto Sans TC', sans-serif; font-weight: 800; font-size: 1.05rem; color: #ccc; }
+.sp-rstatus { position: absolute; bottom: .6rem; left: .8rem; right: 7rem; font-family: "TaigiLo", 'Noto Sans TC', sans-serif; font-weight: 800; font-size: 1.05rem; color: #ccc; }
 .sp-rstatus b { color: var(--yellow); }
 .sp-word { display: flex; align-items: stretch; gap: .06em; line-height: 1; }
 .sp-rb { display: flex; flex-direction: column; align-items: center; justify-content: center; border-radius: .12em; padding: .14em .16em .08em; position: relative; }
 .sp-rb .txt { font-weight: 800; white-space: nowrap; letter-spacing: .01em; }
-.sp-rb .cat { font-family: 'Noto Sans TC', sans-serif; font-weight: 800; font-size: .16em; margin-top: .15em; white-space: nowrap; padding: .12em .6em; border-radius: 1em; background: rgba(0,0,0,.78); color: var(--white); }
+.sp-rb .cat { font-family: "TaigiLo", 'Noto Sans TC', sans-serif; font-weight: 800; font-size: .16em; margin-top: .15em; white-space: nowrap; padding: .12em .6em; border-radius: 1em; background: rgba(0,0,0,.78); color: var(--white); }
 .sp-rb.zero { border: .04em dashed #BDBDBD; background: transparent; color: #BDBDBD; }
 .sp-rb.zero .txt { font-weight: 500; }
 /* 公布後各部分對錯標記 */

@@ -1,9 +1,10 @@
 <!doctype html>
 <!--
   【著作權聲明】
-  台語課堂搶答（學生頁）— 學生以手機加入教室、搶答、選答案、拼音（聲母＋韻母＋聲調）或排序（1–6）
+  台語線頂答題（學生頁）— 學生以手機加入教室、搶答、選答案、拼音（聲母＋韻母＋聲調）或排序（1–6）
   Copyright © 2026 詹宗龍（臺中明道中學）. All rights reserved.
   本網頁之程式碼、版面與教案設計著作權屬詹宗龍所有，僅供非營利之教育教學使用。
+  臺羅字母與調符字型：豆腐烏 Tauhu Oo 20.05 子集 TaigiLo（https://tauhu.tw/ ，SIL Open Font License 1.1，見 fonts/OFL.txt）。
   未經著作權人書面授權，不得重製、改作、散布或修改本網頁之全部或一部分。
   拼音依教育部《臺灣台語羅馬字拼音方案》，其著作權屬原權利人。
 -->
@@ -15,8 +16,9 @@
 <meta name="copyright" content="© 2026 詹宗龍（臺中明道中學）。保留一切權利。">
 <title>學生模式</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>💭</text></svg>">
-<link rel="stylesheet" href="assets/app.css?v=49">
-<link rel="stylesheet" href="assets/spell.css?v=49">
+<link rel="stylesheet" href="fonts/tauhu.css?v=51">
+<link rel="stylesheet" href="assets/app.css?v=51">
+<link rel="stylesheet" href="assets/spell.css?v=51">
 </head>
 <body>
 <main class="stu" id="main"><p class="muted center">載入中…</p></main>
@@ -27,11 +29,11 @@ import {
   DEPARTMENTS, OTHER_CLASS, DEFAULT_META, groupLabel, rankBuzzes, groupCap, groupScored,
   optionList, optionText, isChoice, isMulti, isSpell, choicePoints, roundPoints, leaderboard, CORRECT_PTS,
   isSort, SORT_N, SORT_COLORS, answerMatches, closestKey,
-} from './assets/core.js?v=49';
+} from './assets/core.js?v=51';
 import {
   INITIAL_ROWS, FINAL_TABS, TONES, GROUP_COLORS, initialCat, finalCat, toneFinal, encode, decode, spellText, spellParts,
-} from './assets/spell.js?v=49';
-import { sound } from './assets/sound.js?v=49';
+} from './assets/spell.js?v=51';
+import { sound } from './assets/sound.js?v=51';
 
 const main = $('#main');
 const params = new URL(location.href).searchParams;
@@ -230,7 +232,7 @@ async function boot() {
 
   function header() {
     const me = s.me;
-    return `${s.meta.className ? `<div class="room-cls">${esc(s.meta.className)}・課堂搶答</div>` : ''}<div class="me"><div><div class="name">${esc(me.name)}</div>
+    return `${s.meta.className ? `<div class="room-cls">${esc(s.meta.className)}・線頂答題</div>` : ''}<div class="me"><div><div class="name">${esc(me.name)}</div>
       <div class="muted">${esc([me.cls, groupLabel(me.group)].filter(Boolean).join('・'))}</div></div>
       <div class="score">${me.score || 0} 分</div></div>`;
   }

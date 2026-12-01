@@ -1,9 +1,10 @@
 <!doctype html>
 <!--
   【著作權聲明】
-  台語課堂搶答（手機遙控頁）— 教師在手機上開始／鎖定／重置、判定對錯、公布正解、核准名單、看學生即時作答
+  台語線頂答題（手機遙控頁）— 教師在手機上開始／鎖定／重置、判定對錯、公布正解、核准名單、看學生即時作答
   Copyright © 2026 詹宗龍（臺中明道中學）. All rights reserved.
   本網頁之程式碼、版面與教案設計著作權屬詹宗龍所有，僅供非營利之教育教學使用。
+  臺羅字母與調符字型：豆腐烏 Tauhu Oo 20.05 子集 TaigiLo（https://tauhu.tw/ ，SIL Open Font License 1.1，見 fonts/OFL.txt）。
   未經著作權人書面授權，不得重製、改作、散布或修改本網頁之全部或一部分。
 -->
 <html lang="zh-Hant">
@@ -12,10 +13,11 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="author" content="詹宗龍（臺中明道中學）">
 <meta name="copyright" content="© 2026 詹宗龍（臺中明道中學）。保留一切權利。">
-<title>課堂搶答・遙控</title>
+<title>線頂答題・遙控</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>💭</text></svg>">
-<link rel="stylesheet" href="assets/app.css?v=49">
-<link rel="stylesheet" href="assets/spell.css?v=49">
+<link rel="stylesheet" href="fonts/tauhu.css?v=51">
+<link rel="stylesheet" href="assets/app.css?v=51">
+<link rel="stylesheet" href="assets/spell.css?v=51">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 <style>
   .remote { display: grid; gap: 12px; max-width: 640px; margin: 0 auto; }
@@ -36,11 +38,11 @@
 <main class="wrap-page remote-page" id="main"><p class="muted center">載入中…</p></main>
 
 <script type="module">
-import { normalizeRoom, $, toast, esc, isChoice, QTYPES } from './assets/core.js?v=49';
+import { normalizeRoom, $, toast, esc, isChoice, QTYPES } from './assets/core.js?v=51';
 import {
   teacherBoot, mountAccountMenu, watchRoom, makeActions, runJobs, remainingSec, patch,
   orderHTML, liveAnswersHTML, notBuzzedHTML, pendingBarHTML, boardHTML, podiumHTML, controlsHTML, playersHTML, settingsHTML, bindControls, stateText, syncLive, qtypeLabel, groupSettingsHTML,
-} from './assets/teacher.js?v=49';
+} from './assets/teacher.js?v=51';
 
 const base = new URL('./', location.href).href;
 const joinUrl = (id) => `${base}join.html?room=${id}`;

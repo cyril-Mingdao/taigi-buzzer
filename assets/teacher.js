@@ -9,8 +9,8 @@ import {
   serverNow, esc, $, toast, ask, playerLabel, groupLabel, byGroupSeat, playerSorter, rankBuzzes, leaderboard,
   DEFAULT_META, GROUP_MODES, PENALTIES, QTYPES, optionList, optionText, isChoice,
   groupCap, groupScored, CORRECT_PTS, roundPoints, isMulti, isSpell, isSort, isSortCode, sortChipsHTML, SORT_N, answerMatches, SAVE_ENDPOINT, googleAccessToken, OTHER_CLASS, cleanClassName, rocDate,
-} from './core.js?v=48';
-import { parseTailo, encode, decode, spellText, spellChipHTML, spellParts, initialCat, finalCat, toneFinal, SPELL_PTS } from './spell.js?v=48';
+} from './core.js?v=49';
+import { parseTailo, encode, decode, spellText, spellChipHTML, spellParts, initialCat, finalCat, toneFinal, SPELL_PTS } from './spell.js?v=49';
 
 /* ══ 登入關卡 ══════════════════════════════════════════════════════ */
 
@@ -233,11 +233,13 @@ export function makeActions(fb, rid, getState) {
       const m = s.meta;
       if (m.state !== 'idle' && m.phase !== 'ended') {
         const n = isChoice(m) ? Object.keys(s.answers || {}).length : (s.ranked || []).length;
-        const pending = isChoice(m) ? n && !m.answer : n && !Object.values(s.judges || {}).some(Boolean);
+        // v49：作答題只要還沒公布標準答案就提示（不論有沒有人作答）
+        const pending = isChoice(m) ? !m.answer : n && !Object.values(s.judges || {}).some(Boolean);
         if (pending && !(await ask({
-          title: isChoice(m) ? '還沒選標準答案' : '還沒判定對錯',
+          title: isChoice(m) ? '尚未公布答案！' : '還沒判定對錯',
           message: isChoice(m)
-            ? `本題已有 ${n} 人作答，但還沒選標準答案，直接進入下一題的話，這題大家都不會得分。`
+            ? (n ? `本題已有 ${n} 人作答，但還沒選標準答案，直接進入下一題的話，這題大家都不會得分。`
+              : '本題還沒選標準答案（目前沒有人作答），確定要直接進入下一題嗎？')
             : `本題已有 ${n} 人搶答，但還沒按 ✓／✗，直接進入下一題的話，這題不會加分。`,
           ok: '仍要下一題', cancel: isChoice(m) ? '回去選答案' : '回去判定', danger: true,
         }))) return;
@@ -419,7 +421,7 @@ export function remainingSec(m) {
 }
 
 export const STATE_TEXT = { idle: '準備中', open: '搶答中', locked: '已鎖定' };
-export { qtypeLabel } from './core.js?v=48';
+export { qtypeLabel } from './core.js?v=49';
 export const stateText = (m) => (m.phase === 'ended' ? '活動結束'
   : m.state === 'open' && isChoice(m) ? '作答中' : STATE_TEXT[m.state]);
 

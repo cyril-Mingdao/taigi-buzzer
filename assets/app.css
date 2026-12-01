@@ -623,3 +623,8 @@ body:has(.sort-ghost) { cursor: grabbing; user-select: none; -webkit-user-select
 .stu-cd.hurry { background: var(--red); color: var(--white); animation: cdpulse 1s ease-in-out infinite; }
 .stu-cd.over { background: #2A2A2A; color: var(--white); }
 @keyframes cdpulse { 50% { opacity: .55; } }
+
+/* ── v49：手機遙控三顆主按鈕固定配置——上排［開始作答｜鎖定／解除鎖定］、下排［下一題］整列，狀態改變也不跳位 ── */
+.remote-page .ctl-main { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.remote-page .ctl-main .btn.big { width: 100%; min-width: 0; white-space: nowrap; padding-left: 4px; padding-right: 4px; }
+.remote-page .ctl-main [data-act="next"] { grid-column: 1 / -1; }

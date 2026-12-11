@@ -16,9 +16,9 @@
 <meta name="copyright" content="© 2026 詹宗龍（臺中明道中學）。保留一切權利。">
 <title>學生模式</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>💭</text></svg>">
-<link rel="stylesheet" href="fonts/tauhu.css?v=51">
-<link rel="stylesheet" href="assets/app.css?v=51">
-<link rel="stylesheet" href="assets/spell.css?v=51">
+<link rel="stylesheet" href="fonts/tauhu.css?v=52">
+<link rel="stylesheet" href="assets/app.css?v=52">
+<link rel="stylesheet" href="assets/spell.css?v=52">
 </head>
 <body>
 <main class="stu" id="main"><p class="muted center">載入中…</p></main>
@@ -29,11 +29,11 @@ import {
   DEPARTMENTS, OTHER_CLASS, DEFAULT_META, groupLabel, rankBuzzes, groupCap, groupScored,
   optionList, optionText, isChoice, isMulti, isSpell, choicePoints, roundPoints, leaderboard, CORRECT_PTS,
   isSort, SORT_N, SORT_COLORS, answerMatches, closestKey,
-} from './assets/core.js?v=51';
+} from './assets/core.js?v=52';
 import {
   INITIAL_ROWS, FINAL_TABS, TONES, GROUP_COLORS, initialCat, finalCat, toneFinal, encode, decode, spellText, spellParts,
-} from './assets/spell.js?v=51';
-import { sound } from './assets/sound.js?v=51';
+} from './assets/spell.js?v=52';
+import { sound } from './assets/sound.js?v=52';
 
 const main = $('#main');
 const params = new URL(location.href).searchParams;
@@ -577,8 +577,30 @@ async function boot() {
       const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
       box.style.setProperty('--final-cols', Math.max(4, Math.min(9, Math.floor((box.clientWidth + 0.3 * rem) / (4.2 * rem)))));
     }
+    spFitWho();
     spFitLabels();
     spFitWord();
+  }
+  /** 左上「座號姓名・第 N 題」：先整行縮字，縮太小就改兩行，再放不下才把姓名尾端省略。 */
+  function spFitWho() {
+    const who = sp && sp.querySelector('.sp-who');
+    if (!who) return;
+    const inn = who.querySelector('.sp-who-in');
+    who.classList.remove('two', 'cut');
+    inn.style.fontSize = '';
+    const ratio = () => {
+      const cs = getComputedStyle(who);
+      return (who.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight)) / inn.offsetWidth;
+    };
+    const base = parseFloat(getComputedStyle(inn).fontSize);
+    let r = ratio();
+    if (r < 0.78) { who.classList.add('two'); inn.style.fontSize = `${(base * 0.9).toFixed(1)}px`; r = ratio(); }
+    if (r < 0.999) {
+      // 兩行時字級最小縮到 0.65 倍，再長就交給 CSS 的「…」
+      const now = parseFloat(getComputedStyle(inn).fontSize);
+      inn.style.fontSize = `${Math.max(base * 0.65, Math.floor(now * r * 9.8) / 10)}px`;
+    }
+    if (who.classList.contains('two')) who.classList.add('cut');
   }
   /** 同一區的按鈕統一縮小字級，讓最長的標籤也塞得進框（同 v10 fitLabels）。 */
   function spFitLabels() {
@@ -634,7 +656,7 @@ async function boot() {
     const tones = TONES.map((t) => `<button class="sp-tile${st.t === t.n ? ' selected' : ''}" data-pt="${t.n}"><span class="n">${t.n}</span><span class="ex">${t.ex}</span></button>`).join('');
     sp.innerHTML = `<section class="sp-compose">
       <div class="sp-top">
-        <span class="sp-who">${esc(s.me.name)}・第 ${esc(m.round)} 題</span>
+        <div class="sp-who"><span class="sp-who-in"><span class="nm">${esc(s.me.name)}</span><span class="dot">・</span><span class="qn">第 ${esc(m.round)} 題</span></span></div>
         <div class="sp-combo">${slot(st.i, '聲母')}<span class="sp-plus">+</span>${slot(st.f, '韻母')}<span class="sp-plus">+</span>${slot(st.t, '聲調')}</div>
         <button class="sp-tool" data-sp="clear">清除</button>
         <button class="sp-send${ready ? ' ready' : ''}" data-sp="send" ${ready ? '' : 'disabled'}>送出 ▶</button>

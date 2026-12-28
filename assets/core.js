@@ -9,11 +9,11 @@
  *     學生頁用獨立的 Firebase app 名稱，才不會跟同一台電腦上的教師登入狀態互相覆蓋。
  */
 
-import { spellPoints, spellText, isSpellCode } from './spell.js?v=54';
+import { spellPoints, spellText, isSpellCode } from './spell.js?v=55';
 
 const SDK = 'https://www.gstatic.com/firebasejs/10.12.5';
 /** 網站版本：改版時連同各頁 import 的 ?v= 一起調高，手機才不會讀到快取舊檔 */
-export const APP_VERSION = '54';
+export const APP_VERSION = '55';
 
 export const TEACHERS = [
   'cyril@ms.mingdao.edu.tw',
@@ -313,12 +313,21 @@ export function rankBuzzes(buzzes, players, meta) {
 /** v53：被老師移除的學生改存成 players/gone_{原 uid}（approved:false），分數與作答仍算進小組並寫進成績檔。
     讀教室資料時一律先用 splitPlayers 分開，名單、名額、核准都只看 players。 */
 export const GONE = 'gone_';
+/** v55：小組換算的最低／最高分存在 players/cfg_scale 的 name（例 '60~100'），投影頁、手機遙控、成績檔共用同一組數字；
+    放在 players 底下是因為現行 Firebase 規則不允許 meta 加新欄位。它不是學生，splitPlayers 會挑出來。 */
+export const SCALE_KEY = 'cfg_scale';
+export const DEFAULT_SCALE = { lo: 60, hi: 100 };
+export const validScale = (lo, hi) => Number.isInteger(lo) && Number.isInteger(hi) && lo >= 0 && hi <= 100 && lo <= hi;
 export function splitPlayers(all) {
   const players = {}, removed = {};
+  let scale = DEFAULT_SCALE;
   for (const [k, p] of Object.entries(all || {})) {
-    if (k.startsWith(GONE)) removed[k.slice(GONE.length)] = p; else players[k] = p;
+    if (k === SCALE_KEY) {
+      const [lo, hi] = String(p.name || '').split('~').map(Number);
+      if (validScale(lo, hi)) scale = { lo, hi };
+    } else if (k.startsWith(GONE)) removed[k.slice(GONE.length)] = p; else players[k] = p;
   }
-  return { players, removed };
+  return { players, removed, scale };
 }
 
 /** v53：小組總分 → 換算分數（線性）：最低分的組＝lo，最高分的組＝hi，四捨五入到整數；各組同分時都給 hi。

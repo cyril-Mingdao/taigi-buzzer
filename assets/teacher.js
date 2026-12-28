@@ -8,10 +8,10 @@ import {
   loadFirebase, currentUser, googleSignIn, authErrorText, isTeacherEmail, showSetupNeeded,
   serverNow, esc, $, toast, ask, playerLabel, groupLabel, byGroupSeat, playerSorter, rankBuzzes, leaderboard,
   DEFAULT_META, GROUP_MODES, PENALTIES, QTYPES, optionList, optionText, isChoice,
-  groupCap, groupScored, CORRECT_PTS, roundPoints, splitPlayers, scaleGroups, GONE, isMulti, isSpell, isSort, isSortCode, sortChipsHTML, SORT_N, answerMatches, SAVE_ENDPOINT, googleAccessToken, OTHER_CLASS, cleanClassName, rocDate,
-} from './core.js?v=54';
-import { buildScoreXlsx, toBase64 } from './xlsx.js?v=54';
-import { parseTailo, encode, decode, spellText, spellChipHTML, spellParts, initialCat, finalCat, toneFinal, SPELL_PTS } from './spell.js?v=54';
+  groupCap, groupScored, CORRECT_PTS, roundPoints, splitPlayers, scaleGroups, GONE, SCALE_KEY, DEFAULT_SCALE, validScale, isMulti, isSpell, isSort, isSortCode, sortChipsHTML, SORT_N, answerMatches, SAVE_ENDPOINT, googleAccessToken, OTHER_CLASS, cleanClassName, rocDate,
+} from './core.js?v=55';
+import { buildScoreXlsx, toBase64 } from './xlsx.js?v=55';
+import { parseTailo, encode, decode, spellText, spellChipHTML, spellParts, initialCat, finalCat, toneFinal, SPELL_PTS } from './spell.js?v=55';
 
 /* ══ 登入關卡 ══════════════════════════════════════════════════════ */
 
@@ -158,6 +158,9 @@ export async function createRoom(fb, user, newRoomId, className, opts = {}) {
     if (exists) continue;
     await fb.set(fb.ref(fb.db, `buzzRooms/${rid}/meta`), { ...DEFAULT_META, ...pickGroupOpts(opts), ownerUid: uid, ownerName, className, createdAt: fb.serverTimestamp() });
     await fb.set(fb.ref(fb.db, `buzzOwners/${uid}/${rid}`), Date.now());
+    // 老師上次改過的換算範圍沿用到新教室
+    const sc = savedScale();
+    if (sc.lo !== DEFAULT_SCALE.lo || sc.hi !== DEFAULT_SCALE.hi) await fb.set(fb.ref(fb.db, `buzzRooms/${rid}/players/${SCALE_KEY}`), scaleRecord(sc)).catch(() => {});
     await fb.set(fb.ref(fb.db, `buzzLive/${rid}`), { ownerUid: uid, ownerName, className, createdAt: Date.now(), phase: 'lobby', n: 0 });
     return rid;
   }
@@ -171,10 +174,10 @@ export function watchRoom(fb, rid, onChange) {
     const v = snap.val();
     if (!v || !v.meta) return onChange(null);
     const meta = { ...DEFAULT_META, ...v.meta };
-    const { players, removed } = splitPlayers(v.players);
+    const { players, removed, scale } = splitPlayers(v.players);
     const round = meta.round;
     onChange({
-      rid, meta, players, removed,
+      rid, meta, players, removed, scale,
       presence: v.presence || {},
       kicked: v.kicked || {},
       buzzes: (v.buzzes || {})[round] || {},
@@ -250,6 +253,11 @@ export function makeActions(fb, rid, getState) {
     resume: () => meta({ phase: 'game' }),
     save: () => saveScores(fb, rid, getState),
     getMeta: () => getState().meta,
+    getScale: () => getState().scale,
+    setScale(sc) {
+      try { localStorage.setItem(SCALE_STORE, JSON.stringify(sc)); } catch {}
+      return fb.set(r(`/players/${SCALE_KEY}`), scaleRecord(sc)).catch((e) => toast(authErrorText(e)));
+    },
     setMeta: meta,
 
     /** 搶答題：老師對搶答者按 ✓／✗。再按一次同一顆＝取消，分數一併還原。答對自動鎖定。 */
@@ -419,7 +427,7 @@ export function remainingSec(m) {
 }
 
 export const STATE_TEXT = { idle: '準備中', open: '搶答中', locked: '已鎖定' };
-export { qtypeLabel } from './core.js?v=54';
+export { qtypeLabel } from './core.js?v=55';
 export const stateText = (m) => (m.phase === 'ended' ? '活動結束'
   : m.state === 'open' && isChoice(m) ? '作答中' : STATE_TEXT[m.state]);
 
@@ -596,11 +604,24 @@ export function notBuzzedHTML(s) {
       `<span class="wchip${s.presence[uid] ? '' : ' offline'}">${unitHTML(p, s.meta)}</span>`).join('')}</div>` : ''}`;
 }
 
-export function boardHTML(s) {
+/** v55：排行榜加上小組換算分數（u.scaled）。個人賽、或還沒有任何組得分時不顯示。 */
+function scaledBoard(s) {
   const rows = leaderboard(s.players, s.meta, s.removed);
+  const groups = rows.filter((u) => u.key.startsWith('g') && groupScored(s.meta) && /^g\d+$/.test(u.key));
+  if (groups.some((u) => u.score)) {
+    const { lo, hi } = s.scale || DEFAULT_SCALE;
+    const scaled = scaleGroups(Object.fromEntries(groups.map((u) => [u.key, u.score])), lo, hi);
+    for (const u of groups) u.scaled = scaled[u.key];
+  }
+  return rows;
+}
+const scaledHTML = (u) => (u.scaled === undefined ? '' : `<span class="scaled">換算 <b>${u.scaled}</b></span>`);
+
+export function boardHTML(s) {
+  const rows = scaledBoard(s);
   if (!rows.length) return '<p class="muted center">還沒有人</p>';
   return `<ol class="board">${rows.map((u, i) => `
-    <li><span class="rank">${i + 1}</span><span class="who">${esc(u.name)}</span><b>${u.score}</b></li>`).join('')}</ol>`;
+    <li><span class="rank">${i + 1}</span><span class="who">${esc(u.name)}</span><b>${u.score}</b>${scaledHTML(u)}</li>`).join('')}</ol>`;
 }
 
 /** v37：分組名次下方列出組員「座號 姓名」（個人名次本身已含座號姓名，不重複）。 */
@@ -609,7 +630,7 @@ const membersHTML = (u, cls) => (u.key.startsWith('g') && u.members.length
 
 /** 活動結束：冠軍、亞軍、季軍頒獎台＋其餘各組（或個人）得分。同分同名次。 */
 export function podiumHTML(s) {
-  const rows = leaderboard(s.players, s.meta, s.removed);
+  const rows = scaledBoard(s);
   if (!rows.length) return '<div class="bigmsg">活動結束</div>';
   let rank = 0;
   rows.forEach((u, i) => { if (i === 0 || u.score !== rows[i - 1].score) rank = i + 1; u.rank = rank; });
@@ -617,29 +638,31 @@ export function podiumHTML(s) {
   const top = rows.filter((u) => u.rank <= 3);
   const rest = rows.filter((u) => u.rank > 3);
   const col = (u) => `<div class="pod pod-${u.rank}"><div class="pod-medal">${medal[u.rank][0]}</div>
-    <div class="pod-title">${medal[u.rank][1]}</div><div class="pod-name">${esc(u.name)}</div>${membersHTML(u, 'pod-members')}<div class="pod-score">${u.score} 分</div></div>`;
+    <div class="pod-title">${medal[u.rank][1]}</div><div class="pod-name">${esc(u.name)}</div>${membersHTML(u, 'pod-members')}<div class="pod-score">${u.score} 分</div>${scaledHTML(u)}</div>`;
   // 頒獎台排列：亞軍－冠軍－季軍
   const order = [...top.filter((u) => u.rank === 2), ...top.filter((u) => u.rank === 1), ...top.filter((u) => u.rank === 3)];
   return `<div class="ended">
     <h2 class="ended-title">🏆 ${s.meta.className ? `${esc(s.meta.className)} ` : ''}活動結束</h2>
     <div class="podium">${order.map(col).join('')}</div>
     ${rest.length ? `<ol class="board rest">${rest.map((u) => `
-      <li><span class="rank">${u.rank}</span><span class="who">${esc(u.name)}${membersHTML(u, 'rest-members')}</span><b>${u.score}</b></li>`).join('')}</ol>` : ''}
+      <li><span class="rank">${u.rank}</span><span class="who">${esc(u.name)}${membersHTML(u, 'rest-members')}</span><b>${u.score}</b>${scaledHTML(u)}</li>`).join('')}</ol>` : ''}
   </div>`;
 }
 
-/** v53：小組換算分數的最低／最高分（預設 60～100），記在老師這台裝置，儲存成績時套用。 */
-const SCALE_KEY = 'buzz.scale';
-export function getScale() {
+/** 小組換算分數的最低／最高分（預設 60～100）。v55 起存在教室裡（core.js SCALE_KEY），各裝置與成績檔一致；
+    老師這台裝置另記一份，下次開新教室時沿用。 */
+const SCALE_STORE = 'buzz.scale';
+const scaleRecord = ({ lo, hi }) => ({ name: `${lo}~${hi}`, approved: false, score: 0 });
+function savedScale() {
   try {
-    const { lo, hi } = JSON.parse(localStorage.getItem(SCALE_KEY)) || {};
-    if (Number.isInteger(lo) && Number.isInteger(hi) && lo >= 0 && hi <= 100 && lo <= hi) return { lo, hi };
+    const { lo, hi } = JSON.parse(localStorage.getItem(SCALE_STORE)) || {};
+    if (validScale(lo, hi)) return { lo, hi };
   } catch {}
-  return { lo: 60, hi: 100 };
+  return DEFAULT_SCALE;
 }
-function scaleHTML(m) {
-  if (!groupScored(m)) return '';
-  const { lo, hi } = getScale();
+function scaleHTML(s) {
+  if (!groupScored(s.meta)) return '';
+  const { lo, hi } = s.scale || DEFAULT_SCALE;
   const inp = (k, v, t) => `<label>${t}<input data-scale="${k}" type="text" inputmode="numeric" maxlength="3" value="${v}" autocomplete="off"></label>`;
   return `<div class="scale-set"><b>換算分數</b>${inp('lo', lo, '最低')}${inp('hi', hi, '最高')}</div>`;
 }
@@ -651,7 +674,7 @@ export function controlsHTML(s) {
   if (m.phase === 'ended') {
     return `
       <div class="ctl-status"><span class="badge st-locked">活動結束</span>　共 ${esc(m.round)} 題</div>
-      ${scaleHTML(m)}
+      ${scaleHTML(s)}
       <div class="ctl-main">
         ${btn('save', '💾 儲存成績', 'btn-yellow big')}
         ${btn('resume', '↩ 繼續活動', 'big')}
@@ -753,7 +776,7 @@ export function settingsHTML(s) {
     <label>搶答答錯<select data-set="wrongPts" data-num>${opt({ 0: '不扣分', '-5': '扣 5 分', '-10': '扣 10 分' }, m.wrongPts)}</select></label>
     <label>加入方式<select data-set="joinMode">${opt({ approve: '老師核准', auto: '自動核准' }, m.joinMode)}</select></label>
     ${groupSettingsHTML(m)}
-    ${scaleHTML(m)}
+    ${scaleHTML(s)}
     <p class="note">計分：答對 ${CORRECT_PTS} 分；是非／選擇題答對者依交卷先後再加 +5、+4、+3、+2、+1。
       拼音題聲母 ${SPELL_PTS.i}、韻母 ${SPELL_PTS.f}、聲調 ${SPELL_PTS.t} 分分開給分，全對者同樣加速度分。排序題順序全對才給分。</p>
     <div class="row wrap">
@@ -1006,13 +1029,13 @@ export function bindControls(root, act, { onCleared } = {}) {
   root.addEventListener('change', (e) => {
     const sc = e.target.closest('[data-scale]');
     if (sc) {
-      const next = { ...getScale(), [sc.dataset.scale]: /^\d{1,3}$/.test(toHalf(sc.value)) ? Number(toHalf(sc.value)) : NaN };
-      if (next.lo >= 0 && next.hi <= 100 && next.lo <= next.hi) {
-        try { localStorage.setItem(SCALE_KEY, JSON.stringify(next)); } catch {}
+      const next = { ...act.getScale(), [sc.dataset.scale]: /^\d{1,3}$/.test(toHalf(sc.value)) ? Number(toHalf(sc.value)) : NaN };
+      if (validScale(next.lo, next.hi)) {
+        act.setScale(next);
         toast(`小組換算分數：${next.lo}～${next.hi} 分`);
       } else toast('請輸入 0～100，最低分不可高於最高分');
       // 控制區與設定各有一份輸入框，一起更新
-      document.querySelectorAll('[data-scale]').forEach((el) => { el.value = getScale()[el.dataset.scale]; });
+      document.querySelectorAll('[data-scale]').forEach((el) => { el.value = act.getScale()[el.dataset.scale]; });
       redraw();
       return;
     }
@@ -1082,7 +1105,7 @@ const stamp = (d = new Date()) => {
     同內容的 csv 一併送出，收件程式還是舊版時會存成 CSV，不會掉成績。
     v53：老師移除的學生（有分數或作答過）也列出，備註「已移除」；分組計分時加「小組總分」「換算分數」兩欄。
     答對題數＝是非／選擇題答對＋搶答被判 ✓；作答次數＝作答＋搶答次數；之後每題一欄作答明細。 */
-export function buildScoreFiles(s, when = new Date(), scale = getScale()) {
+export function buildScoreFiles(s, when = new Date(), scale = s.scale || DEFAULT_SCALE) {
   const raw = s.raw || {};
   const keys = raw.keys || {};
   const correct = {};
@@ -1116,9 +1139,9 @@ export function buildScoreFiles(s, when = new Date(), scale = getScale()) {
   };
   const byGroup = groupScored(s.meta);
   const totals = {};
-  if (byGroup) for (const p of list) if (p.group) totals[p.group] = (totals[p.group] || 0) + (p.score || 0);
+  if (byGroup) for (const p of list) if (p.group && (!p.gone || p.score)) totals[p.group] = (totals[p.group] || 0) + (p.score || 0);
   const scaled = scaleGroups(totals, scale.lo, scale.hi);
-  const groupCells = (p) => (!byGroup ? [] : p.group ? [totals[p.group], scaled[p.group]] : ['', '']);
+  const groupCells = (p) => (!byGroup ? [] : p.group in totals ? [totals[p.group], scaled[p.group]] : ['', '']);
   const anyGone = list.some((p) => p.gone);
   let rank = 0;
   const people = list.map((p, i) => {

@@ -635,3 +635,13 @@ body:has(.sort-ghost) { cursor: grabbing; user-select: none; -webkit-user-select
 .scale-set b, .scale-set label { white-space: nowrap; }
 .settings .scale-set label, .scale-set label { display: inline-flex; align-items: center; gap: 6px; width: auto; }
 .scale-set input { width: 2.9em; padding: 6px 2px; text-align: center; font: inherit; background: var(--black); color: var(--white); border: 1px solid var(--muted); border-radius: 8px; }
+
+/* ── v55：排行榜／頒獎台的小組換算分數 ── */
+.scaled { display: inline-flex; align-items: baseline; justify-content: center; gap: .3em; white-space: nowrap; flex-shrink: 0; padding: .1em .55em; border-radius: 8px; background: var(--yellow); color: var(--black); font-weight: 800; font-size: .9em; }
+.scaled b, .board .scaled b { color: inherit; font-size: 1.35em; font-weight: 900; font-variant-numeric: tabular-nums; min-width: 1.7em; text-align: center; }
+.board .scaled { min-width: 6em; }
+.pod .scaled { justify-self: center; background: var(--black); color: var(--yellow); font-size: clamp(1rem, 3vh, 1.6rem); }
+.board li:has(.scaled) .who { white-space: nowrap; }
+.board li:has(.scaled) .rest-members { white-space: normal; }
+@media (max-width: 480px) { .board li:has(.scaled) { gap: 6px; padding: 8px 6px; } .board .scaled { min-width: 0; padding: .1em .4em; font-size: .8em; } }
+@media (min-width: 900px) { .board.rest { max-width: 1100px; display: grid; grid-template-columns: 1fr 1fr; gap: 6px 14px; align-items: start; } .board.rest li { margin: 0; } .board.rest li:only-child { grid-column: 1 / -1; } }

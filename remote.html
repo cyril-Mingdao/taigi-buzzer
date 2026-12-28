@@ -15,21 +15,22 @@
 <meta name="copyright" content="© 2026 詹宗龍（臺中明道中學）。保留一切權利。">
 <title>線頂答題・遙控</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>💭</text></svg>">
-<link rel="stylesheet" href="fonts/tauhu.css?v=55">
-<link rel="stylesheet" href="assets/app.css?v=55">
-<link rel="stylesheet" href="assets/spell.css?v=55">
+<link rel="stylesheet" href="fonts/tauhu.css?v=56">
+<link rel="stylesheet" href="assets/app.css?v=56">
+<link rel="stylesheet" href="assets/spell.css?v=56">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 <style>
-  .remote { display: grid; gap: 12px; max-width: 640px; margin: 0 auto; }
+  .remote { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; max-width: 640px; margin: 0 auto; }
   .remote .tabs { position: sticky; top: 0; background: var(--black); padding: 8px 0; z-index: 5; }
-  .remote .tabs .btn { flex: 1; padding-left: 4px; padding-right: 4px; }
+  .remote .tabs .btn { flex: 1 1 auto; min-width: 0; white-space: nowrap; padding-left: 4px; padding-right: 4px; }
+  @media (max-width: 480px) { .remote .tabs { gap: 5px; } .remote .tabs .btn { padding-left: 2px; padding-right: 2px; font-size: min(.85rem, 3.5vw); } .remote .tabs .wide { display: none; } }
   .join-info { display: grid; gap: 10px; justify-items: center; text-align: center; }
   .join-info .qrbox { width: min(78vw, 320px); }
   .join-info .stat { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
 </style>
 </head>
 <body>
-<header class="topbar">
+<header class="topbar remote-bar">
   <span class="title" title="v21">遙控</span>
   <span id="roomTag" class="badge st-open" hidden></span>
   <span class="spacer"></span>
@@ -38,11 +39,11 @@
 <main class="wrap-page remote-page" id="main"><p class="muted center">載入中…</p></main>
 
 <script type="module">
-import { normalizeRoom, $, toast, esc, isChoice, QTYPES } from './assets/core.js?v=55';
+import { normalizeRoom, $, toast, esc, isChoice, QTYPES } from './assets/core.js?v=56';
 import {
   teacherBoot, mountAccountMenu, watchRoom, makeActions, runJobs, remainingSec, patch,
   orderHTML, liveAnswersHTML, notBuzzedHTML, pendingBarHTML, boardHTML, podiumHTML, controlsHTML, playersHTML, settingsHTML, bindControls, stateText, syncLive, qtypeLabel, groupSettingsHTML,
-} from './assets/teacher.js?v=55';
+} from './assets/teacher.js?v=56';
 
 const base = new URL('./', location.href).href;
 const joinUrl = (id) => `${base}join.html?room=${id}`;
@@ -130,7 +131,7 @@ async function start({ fb, user }) {
     patch($('#ctl'), controlsHTML(s));
     main.querySelectorAll('[data-tab]').forEach((b) => b.classList.toggle('on', b.dataset.tab === tab));
     const pend = Object.values(s.players).filter((p) => !p.approved).length;
-    main.querySelector('[data-tab="p"]').textContent = pend ? `名單（${pend} 待核准）` : '名單';
+    main.querySelector('[data-tab="p"]').innerHTML = pend ? `名單（${pend}<span class="wide"> 待核准</span>）` : '名單';
     let html;
     const m = s.meta;
     const total = Object.values(s.players).filter((p) => p.approved).length;

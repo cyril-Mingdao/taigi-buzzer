@@ -645,3 +645,33 @@ body:has(.sort-ghost) { cursor: grabbing; user-select: none; -webkit-user-select
 .board li:has(.scaled) .rest-members { white-space: normal; }
 @media (max-width: 480px) { .board li:has(.scaled) { gap: 6px; padding: 8px 6px; } .board .scaled { min-width: 0; padding: .1em .4em; font-size: .8em; } }
 @media (min-width: 900px) { .board.rest { max-width: 1100px; display: grid; grid-template-columns: 1fr 1fr; gap: 6px 14px; align-items: start; } .board.rest li { margin: 0; } .board.rest li:only-child { grid-column: 1 / -1; } }
+
+/* v56：手機遙控頂欄固定一行——空間不夠時先縮短帳號，再縮短班級 */
+.remote-bar { flex-wrap: nowrap; gap: 8px; }
+.remote-bar .title { flex: none; white-space: nowrap; }
+.remote-bar #roomTag { flex: 0 1 auto; min-width: 0; max-width: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.remote-bar .spacer { display: none; }
+.remote-bar .who { flex: 1 1 0; min-width: 5.5em; display: flex; justify-content: flex-end; }
+.remote-bar .acct-btn { display: flex; align-items: center; gap: 4px; min-width: 0; max-width: 100%; white-space: nowrap; }
+.remote-bar .acct-mail { flex: 0 1 auto; min-width: 0; max-width: none; overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 480px) { .remote-bar { padding: 8px 12px; } .remote-bar .title { font-size: 1.05rem; } .remote-bar .badge { font-size: .85rem; } }
+
+/* v56：頒獎台的字跟著卡片寬度縮放（cqi），窄螢幕三張等寬，不超出、不互相重疊 */
+.ended-title .nb { white-space: nowrap; }
+.pod { container-type: inline-size; }
+.pod-medal { font-size: min(clamp(2rem, 7vh, 4rem), 62cqi); }
+.pod-name { font-size: min(clamp(1.1rem, 3.4vh, 2rem), 26cqi); word-break: keep-all; overflow-wrap: anywhere; }
+.pod-members { font-size: min(clamp(.85rem, 2.2vh, 1.15rem), 14.5cqi); }
+.pod-members span { white-space: normal; word-break: keep-all; overflow-wrap: anywhere; }
+.pod-score { font-size: min(clamp(1rem, 3vh, 1.6rem), 24cqi); }
+.pod .scaled { font-size: min(clamp(1rem, 3vh, 1.6rem), 16.5cqi); }
+@media (max-width: 600px) {
+  .ended-title { font-size: min(2rem, 7.4vw); text-wrap: balance; }
+  .podium { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+  .podium { align-items: stretch; }
+  .pod { width: auto; min-height: 0; padding: 12px 6px; }
+  .pod-2 { margin-top: 14px; }
+  .pod-3 { margin-top: 28px; }
+}
+@media (max-width: 400px) { .remote-page .end-row { gap: 6px; } .remote-page .end-row .btn { min-width: 0; white-space: nowrap; padding-left: 2px; padding-right: 2px; font-size: min(1rem, 3.7vw); } }
+.remote-page .btn.sm { white-space: nowrap; flex-shrink: 0; }

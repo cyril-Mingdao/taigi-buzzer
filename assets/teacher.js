@@ -9,8 +9,9 @@ import {
   serverNow, esc, $, toast, ask, playerLabel, groupLabel, byGroupSeat, playerSorter, rankBuzzes, leaderboard,
   DEFAULT_META, GROUP_MODES, PENALTIES, QTYPES, optionList, optionText, isChoice,
   groupCap, groupScored, CORRECT_PTS, roundPoints, splitPlayers, scaleGroups, GONE, isMulti, isSpell, isSort, isSortCode, sortChipsHTML, SORT_N, answerMatches, SAVE_ENDPOINT, googleAccessToken, OTHER_CLASS, cleanClassName, rocDate,
-} from './core.js?v=53';
-import { parseTailo, encode, decode, spellText, spellChipHTML, spellParts, initialCat, finalCat, toneFinal, SPELL_PTS } from './spell.js?v=53';
+} from './core.js?v=54';
+import { buildScoreXlsx, toBase64 } from './xlsx.js?v=54';
+import { parseTailo, encode, decode, spellText, spellChipHTML, spellParts, initialCat, finalCat, toneFinal, SPELL_PTS } from './spell.js?v=54';
 
 /* ══ 登入關卡 ══════════════════════════════════════════════════════ */
 
@@ -418,7 +419,7 @@ export function remainingSec(m) {
 }
 
 export const STATE_TEXT = { idle: '準備中', open: '搶答中', locked: '已鎖定' };
-export { qtypeLabel } from './core.js?v=53';
+export { qtypeLabel } from './core.js?v=54';
 export const stateText = (m) => (m.phase === 'ended' ? '活動結束'
   : m.state === 'open' && isChoice(m) ? '作答中' : STATE_TEXT[m.state]);
 
@@ -656,7 +657,7 @@ export function controlsHTML(s) {
         ${btn('resume', '↩ 繼續活動', 'big')}
         ${btn('clear', '✕ 關閉教室', 'big danger')}
       </div>
-      <p class="note">「儲存成績」存成「民國日期＋班級名稱＋_教師名」的 CSV 到雲端硬碟，成功後自動關閉教室；「關閉教室」不存檔直接刪除本教室資料。</p>`;
+      <p class="note">「儲存成績」存成「民國日期＋班級名稱＋_教師名」的 Excel 到雲端硬碟（分組時有「小組換算」「個人成績」兩個分頁），成功後自動關閉教室；「關閉教室」不存檔直接刪除本教室資料。</p>`;
   }
   const choice = isChoice(m);
   const seg = Object.entries(QTYPES).map(([v, t]) => btn('qtype', t, m.qtype === v ? 'on' : '', false, `data-v="${v}"`)).join('');
@@ -1056,7 +1057,7 @@ export function syncLive(fb, rid, s) {
   }).catch(() => {});
 }
 
-/* ══ 儲存成績：每班一個 CSV → Apps Script 寫進雲端硬碟資料夾 → 關閉教室 ══════════ */
+/* ══ 儲存成績：每班一個 Excel → Apps Script 寫進雲端硬碟資料夾 → 關閉教室 ══════════ */
 
 const csvCell = (v) => {
   const t = String(v ?? '');
@@ -1076,7 +1077,9 @@ const stamp = (d = new Date()) => {
   return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}`;
 };
 
-/** 產生成績 CSV：一個教室一個檔，檔名＝民國日期＋班級名稱＋_教師名（例如 1151016KM21_詹宗龍.csv）。
+/** 產生成績檔：一個教室一個檔，檔名＝民國日期＋班級名稱＋_教師名，分組計分再加「_小組換算」（例如 1151228高一7_詹宗龍_小組換算.xlsx）。
+    v54：改存 Excel（xlsx.js）：分頁 1「小組換算」、分頁 2「個人成績」；個人賽只有「個人成績」。
+    同內容的 csv 一併送出，收件程式還是舊版時會存成 CSV，不會掉成績。
     v53：老師移除的學生（有分數或作答過）也列出，備註「已移除」；分組計分時加「小組總分」「換算分數」兩欄。
     答對題數＝是非／選擇題答對＋搶答被判 ✓；作答次數＝作答＋搶答次數；之後每題一欄作答明細。 */
 export function buildScoreFiles(s, when = new Date(), scale = getScale()) {
@@ -1118,20 +1121,34 @@ export function buildScoreFiles(s, when = new Date(), scale = getScale()) {
   const groupCells = (p) => (!byGroup ? [] : p.group ? [totals[p.group], scaled[p.group]] : ['', '']);
   const anyGone = list.some((p) => p.gone);
   let rank = 0;
-  const rows = list.map((p, i) => {
+  const people = list.map((p, i) => {
     if (i === 0 || (p.score || 0) !== (list[i - 1].score || 0)) rank = i + 1;
-    return [rank, textCell(p.cls || OTHER_CLASS), textCell(p.name), p.group ? groupLabel(p.group) : '', p.score || 0, ...groupCells(p), correct[p.uid] || 0, tried[p.uid] || 0, ...(anyGone ? [p.gone ? '已移除' : ''] : []),
-      ...roundNos.map((n) => roundCell(p.uid, n))];
+    return {
+      rank, cls: String(p.cls || OTHER_CLASS), name: String(p.name || ''), group: p.group ? groupLabel(p.group) : '', score: p.score || 0,
+      cells: groupCells(p), right: correct[p.uid] || 0, tried: tried[p.uid] || 0, gone: !!p.gone, rounds: roundNos.map((n) => roundCell(p.uid, n)),
+    };
+  });
+  const rows = people.map((p) => [p.rank, textCell(p.cls), textCell(p.name), p.group, p.score, ...p.cells, p.right, p.tried,
+    ...(anyGone ? [p.gone ? '已移除' : ''] : []), ...p.rounds]);
+  // 小組換算分頁的組員：同一位學生移除後換手機再加入，只列一次
+  const groups = Object.keys(totals).map(Number).sort((a, b) => a - b).map((g) => {
+    const mine = list.filter((p) => p.group && Number(p.group) === g);
+    const here = mine.filter((p) => !p.gone).map((p) => p.name);
+    const left = [...new Set(mine.filter((p) => p.gone).map((p) => p.name))].filter((n) => !here.includes(n));
+    return { name: groupLabel(g), members: [...here, ...left], total: totals[g], scaled: scaled[g] };
   });
   const className = cleanClassName(s.meta.className) || '未命名班級';
   // 教師名取建房帳號的 Google 顯示名稱；沒有顯示名稱時用信箱 @ 前面那段
   const teacher = cleanClassName(String(s.meta.ownerName || '').split('@')[0]) || '老師';
+  const info = ['台語線頂答題成績', `班級 ${className}`, `教室 ${s.rid}`, `題數 ${s.meta.round}`, when.toLocaleString('zh-TW', { hour12: false })];
   const csv = [
-    ['台語線頂答題成績', `班級 ${className}`, `教室 ${s.rid}`, `題數 ${s.meta.round}`, when.toLocaleString('zh-TW', { hour12: false })],
+    info,
     ['名次', '學生班級', '姓名', '組別', '總分', ...(byGroup ? ['小組總分', `換算分數（${scale.lo}～${scale.hi}）`] : []), '答對題數', '作答次數', ...(anyGone ? ['備註'] : []), ...roundHead],
     ...rows,
   ].map((r) => r.map(csvCell).join(',')).join('\r\n');
-  return [{ name: `${rocDate(when)}${className}_${teacher}.csv`, csv }];
+  const bytes = buildScoreXlsx({ info, className, byGroup, lo: scale.lo, hi: scale.hi, people, groups, roundHead });
+  const base = `${rocDate(when)}${className}_${teacher}`;
+  return [{ name: `${base}${groups.length ? '_小組換算' : ''}.xlsx`, csvName: `${base}.csv`, csv, bytes }];
 }
 
 async function saveScores(fb, rid, getState) {
@@ -1155,7 +1172,8 @@ async function saveScores(fb, rid, getState) {
       const res = await fetch(SAVE_ENDPOINT, {
         method: 'POST',
         headers: { 'Content-Type': 'text/plain;charset=utf-8' },     // 避免 CORS 預檢
-        body: JSON.stringify({ accessToken, room: rid, files }),
+        // name／csv 給舊版收件程式，xlsxName／xlsx 給新版（v54 起）
+        body: JSON.stringify({ accessToken, room: rid, files: files.map((f) => ({ name: f.csvName, csv: f.csv, xlsxName: f.name, xlsx: toBase64(f.bytes) })) }),
       });
       if (!res.ok) throw new Error(`存檔服務回應 HTTP ${res.status}`);
       result = await res.json();
@@ -1177,17 +1195,17 @@ async function saveScores(fb, rid, getState) {
     const dl = await ask({
       title: '⚠ 成績尚未存到雲端硬碟（教室保留）',
       message: `原因：${msg}\n可以再按一次「儲存成績」，或先把成績下載到這台裝置。`,
-      ok: '下載 CSV', cancel: '關閉',
+      ok: '下載 Excel', cancel: '關閉',
     });
     if (dl) downloadFiles(files);
     return false;
   }
 }
 
-/** 備案：把 CSV 直接下載到目前裝置（加 BOM，Excel 開中文不亂碼）。 */
+/** 備案：把 Excel 直接下載到目前裝置。 */
 function downloadFiles(files) {
   for (const f of files) {
-    const url = URL.createObjectURL(new Blob(['\uFEFF' + f.csv], { type: 'text/csv;charset=utf-8' }));
+    const url = URL.createObjectURL(new Blob([f.bytes], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
     const a = document.createElement('a');
     a.href = url; a.download = f.name;
     document.body.appendChild(a); a.click(); a.remove();

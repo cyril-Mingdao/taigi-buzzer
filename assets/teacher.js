@@ -8,9 +8,9 @@ import {
   loadFirebase, currentUser, googleSignIn, authErrorText, isTeacherEmail, showSetupNeeded,
   serverNow, esc, $, toast, ask, playerLabel, groupLabel, byGroupSeat, playerSorter, rankBuzzes, leaderboard,
   DEFAULT_META, GROUP_MODES, PENALTIES, QTYPES, optionList, optionText, isChoice,
-  groupCap, groupScored, CORRECT_PTS, roundPoints, isMulti, isSpell, isSort, isSortCode, sortChipsHTML, SORT_N, answerMatches, SAVE_ENDPOINT, googleAccessToken, OTHER_CLASS, cleanClassName, rocDate,
-} from './core.js?v=52';
-import { parseTailo, encode, decode, spellText, spellChipHTML, spellParts, initialCat, finalCat, toneFinal, SPELL_PTS } from './spell.js?v=52';
+  groupCap, groupScored, CORRECT_PTS, roundPoints, splitPlayers, scaleGroups, GONE, isMulti, isSpell, isSort, isSortCode, sortChipsHTML, SORT_N, answerMatches, SAVE_ENDPOINT, googleAccessToken, OTHER_CLASS, cleanClassName, rocDate,
+} from './core.js?v=53';
+import { parseTailo, encode, decode, spellText, spellChipHTML, spellParts, initialCat, finalCat, toneFinal, SPELL_PTS } from './spell.js?v=53';
 
 /* ══ 登入關卡 ══════════════════════════════════════════════════════ */
 
@@ -170,10 +170,10 @@ export function watchRoom(fb, rid, onChange) {
     const v = snap.val();
     if (!v || !v.meta) return onChange(null);
     const meta = { ...DEFAULT_META, ...v.meta };
-    const players = v.players || {};
+    const { players, removed } = splitPlayers(v.players);
     const round = meta.round;
     onChange({
-      rid, meta, players,
+      rid, meta, players, removed,
       presence: v.presence || {},
       kicked: v.kicked || {},
       buzzes: (v.buzzes || {})[round] || {},
@@ -191,12 +191,6 @@ export function makeActions(fb, rid, getState) {
   const meta = (patch) => fb.update(r('/meta'), patch).catch((e) => toast(authErrorText(e)));
 
   /** 核准會不會超過「一組只限 N 台手機」：回傳額滿的組別，沒問題回傳 null。alsoTaken＝這次批次已核准的 { 組別: 人數 }。 */
-  // v38：被移除者的分數暫存本機（同一支手機重新加入時補回）
-  const KEEP = `buzz.kept.${rid}`;
-  const kept = () => { try { return JSON.parse(localStorage.getItem(KEEP) || '{}'); } catch { return {}; } };
-  const keepScore = (uid, pts) => { try { const k = kept(); k[uid] = (k[uid] || 0) + pts; localStorage.setItem(KEEP, JSON.stringify(k)); } catch {} };
-  const takeScore = (uid) => { try { const k = kept(); const v = k[uid] || 0; if (v) { delete k[uid]; localStorage.setItem(KEEP, JSON.stringify(k)); } return v; } catch { return 0; } };
-
   const singleConflict = (uid, s, alsoTaken = new Map()) => {
     const p = s.players[uid];
     // v40：個人模式——已核准人數達「作答人數上限」就不能再核准（回傳 -1）
@@ -283,10 +277,12 @@ export function makeActions(fb, rid, getState) {
       const newPts = roundPoints(s.meta, s.answers, ans);
       const upd = { 'meta/answer': ans, 'meta/state': 'locked', [`keys/${s.meta.round}`]: ans };
       for (const uid of new Set([...Object.keys(oldPts), ...Object.keys(newPts)])) {
-        const p = s.players[uid];
+        // v53：作答後才被移除的學生，這題的分數加在保留紀錄裡；重新加入但還沒核准時也是
+        const gone = s.removed[uid];
+        const p = gone || s.players[uid];
         if (!p) continue;
         const d = (newPts[uid] || 0) - (oldPts[uid] || 0);
-        if (d) upd[`players/${uid}/score`] = (p.score || 0) + d;
+        if (d) upd[`players/${gone ? GONE : ''}${uid}/score`] = (p.score || 0) + d;
       }
       return fb.update(r(), upd).catch((e) => toast(authErrorText(e)));
     },
@@ -317,8 +313,10 @@ export function makeActions(fb, rid, getState) {
       const g = singleConflict(uid, s);
       if (g === -1) return toast(`已經額滿了（作答人數上限 ${soloCap(s.meta)} 人）`);
       if (g) return toast(`${groupLabel(g)}已經額滿了（每組作答數 ${groupCap(s.meta)}）`);
-      const back = takeScore(uid);
-      return fb.update(r(`/players/${uid}`), { approved: true, score: (s.players[uid].score || 0) + back }).catch((e) => toast(authErrorText(e)));
+      const back = (s.removed[uid] && s.removed[uid].score) || 0;
+      return fb.update(r('/players'), {
+        [`${uid}/approved`]: true, [`${uid}/score`]: (s.players[uid].score || 0) + back, [`${GONE}${uid}`]: null,
+      }).catch((e) => toast(authErrorText(e)));
     },
     async approveAll() {
       const s = getState();
@@ -330,36 +328,34 @@ export function makeActions(fb, rid, getState) {
         if (soloCap(s.meta)) taken.set(0, (taken.get(0) || 0) + 1);
         else if (p.group) taken.set(p.group, (taken.get(p.group) || 0) + 1);
         patch[`${uid}/approved`] = true;
-        patch[`${uid}/score`] = (p.score || 0) + takeScore(uid);
+        patch[`${uid}/score`] = (p.score || 0) + ((s.removed[uid] && s.removed[uid].score) || 0);
+        patch[`${GONE}${uid}`] = null;
       }
       if (Object.keys(patch).length) await fb.update(r('/players'), patch).catch((e) => toast(authErrorText(e)));
     },
     /**
      * v38：學生手機當機／卡住時，老師按「移除」只刪掉這筆名單（釋放同組名額），
      * 同一支手機重新整理後可再加入，也可以換另一支手機加入同組；要永久擋掉才選「封鎖」。
-     * 分組計分時，被移除者的分數轉給同組還在的組員（組分不變）；沒有組員就記在本機，
-     * 同一支手機重新加入並在這台裝置核准時補回。
+     * v53：分數與作答紀錄保留（players/gone_{uid}）——仍算進小組總分、寫進成績檔；同一支手機重新核准時併回。
      */
     async kick(uid) {
       const s = getState();
       const p = s.players[uid];
-      const pts = (p && p.score) || 0;
-      const mate = pts && p.group && groupScored(s.meta)
-        ? Object.entries(s.players).find(([u, q]) => u !== uid && q.approved && q.group === p.group) : null;
-      const scoreNote = !pts ? '' : mate
-        ? `（${pts} 分會轉給同組的 ${playerLabel(mate[1])}，組分不變）`
-        : `（${pts} 分：同一支手機重新加入時，在這台裝置核准會自動補回）`;
+      if (!p) return;
       const res = await ask({
         title: `移除「${playerLabel(p || {})}」？`,
-        message: `移除：釋放名額，這支手機重新整理後可以再加入，或換另一支手機加入同組${scoreNote}。封鎖：這支手機不能再加入本教室。`,
+        message: `移除：釋放名額，這支手機重新整理後可以再加入，或換另一支手機加入同組。封鎖：這支手機不能再加入本教室。兩種都會保留已得的 ${p.score || 0} 分，仍算進小組總分與成績檔。`,
         ok: '移除', alt: '封鎖', altDanger: true,
       });
       if (!res) return;
       try {
         if (res === 'alt') await fb.set(r(`/kicked/${uid}`), true);
-        if (mate) await fb.update(r(`/players/${mate[0]}`), { score: (mate[1].score || 0) + pts });
-        else if (pts) keepScore(uid, pts);
-        await fb.remove(r(`/players/${uid}`));
+        // 讀最新的名單再搬，避免對話框開著時分數有變
+        const now = getState();
+        const cur = now.players[uid];
+        const upd = { [`players/${uid}`]: null };
+        if (cur && cur.approved) upd[`players/${GONE}${uid}`] = { ...cur, approved: false, score: cur.score || 0 };
+        await fb.update(r(), upd);
         toast(res === 'alt' ? '已封鎖這支手機' : '已移除，名額已釋放');
       } catch (e) { toast(authErrorText(e)); }
     },
@@ -385,6 +381,7 @@ export function makeActions(fb, rid, getState) {
       if (!(await ask({ title: '分數歸零', message: '把所有人的分數歸零？', ok: '歸零', danger: true }))) return;
       const patch = {};
       for (const uid of Object.keys(getState().players)) patch[`${uid}/score`] = 0;
+      for (const uid of Object.keys(getState().removed)) patch[`${GONE}${uid}/score`] = 0;
       await fb.update(r('/players'), patch);
     },
     async clearRoom({ confirm = true } = {}) {
@@ -421,7 +418,7 @@ export function remainingSec(m) {
 }
 
 export const STATE_TEXT = { idle: '準備中', open: '搶答中', locked: '已鎖定' };
-export { qtypeLabel } from './core.js?v=52';
+export { qtypeLabel } from './core.js?v=53';
 export const stateText = (m) => (m.phase === 'ended' ? '活動結束'
   : m.state === 'open' && isChoice(m) ? '作答中' : STATE_TEXT[m.state]);
 
@@ -599,7 +596,7 @@ export function notBuzzedHTML(s) {
 }
 
 export function boardHTML(s) {
-  const rows = leaderboard(s.players, s.meta);
+  const rows = leaderboard(s.players, s.meta, s.removed);
   if (!rows.length) return '<p class="muted center">還沒有人</p>';
   return `<ol class="board">${rows.map((u, i) => `
     <li><span class="rank">${i + 1}</span><span class="who">${esc(u.name)}</span><b>${u.score}</b></li>`).join('')}</ol>`;
@@ -611,7 +608,7 @@ const membersHTML = (u, cls) => (u.key.startsWith('g') && u.members.length
 
 /** 活動結束：冠軍、亞軍、季軍頒獎台＋其餘各組（或個人）得分。同分同名次。 */
 export function podiumHTML(s) {
-  const rows = leaderboard(s.players, s.meta);
+  const rows = leaderboard(s.players, s.meta, s.removed);
   if (!rows.length) return '<div class="bigmsg">活動結束</div>';
   let rank = 0;
   rows.forEach((u, i) => { if (i === 0 || u.score !== rows[i - 1].score) rank = i + 1; u.rank = rank; });
@@ -630,6 +627,22 @@ export function podiumHTML(s) {
   </div>`;
 }
 
+/** v53：小組換算分數的最低／最高分（預設 60～100），記在老師這台裝置，儲存成績時套用。 */
+const SCALE_KEY = 'buzz.scale';
+export function getScale() {
+  try {
+    const { lo, hi } = JSON.parse(localStorage.getItem(SCALE_KEY)) || {};
+    if (Number.isInteger(lo) && Number.isInteger(hi) && lo >= 0 && hi <= 100 && lo <= hi) return { lo, hi };
+  } catch {}
+  return { lo: 60, hi: 100 };
+}
+function scaleHTML(m) {
+  if (!groupScored(m)) return '';
+  const { lo, hi } = getScale();
+  const inp = (k, v, t) => `<label>${t}<input data-scale="${k}" type="text" inputmode="numeric" maxlength="3" value="${v}" autocomplete="off"></label>`;
+  return `<div class="scale-set"><b>換算分數</b>${inp('lo', lo, '最低')}${inp('hi', hi, '最高')}</div>`;
+}
+
 export function controlsHTML(s) {
   const m = s.meta;
   const btn = (act, label, cls = '', dis = false, extra = '') =>
@@ -637,6 +650,7 @@ export function controlsHTML(s) {
   if (m.phase === 'ended') {
     return `
       <div class="ctl-status"><span class="badge st-locked">活動結束</span>　共 ${esc(m.round)} 題</div>
+      ${scaleHTML(m)}
       <div class="ctl-main">
         ${btn('save', '💾 儲存成績', 'btn-yellow big')}
         ${btn('resume', '↩ 繼續活動', 'big')}
@@ -738,6 +752,7 @@ export function settingsHTML(s) {
     <label>搶答答錯<select data-set="wrongPts" data-num>${opt({ 0: '不扣分', '-5': '扣 5 分', '-10': '扣 10 分' }, m.wrongPts)}</select></label>
     <label>加入方式<select data-set="joinMode">${opt({ approve: '老師核准', auto: '自動核准' }, m.joinMode)}</select></label>
     ${groupSettingsHTML(m)}
+    ${scaleHTML(m)}
     <p class="note">計分：答對 ${CORRECT_PTS} 分；是非／選擇題答對者依交卷先後再加 +5、+4、+3、+2、+1。
       拼音題聲母 ${SPELL_PTS.i}、韻母 ${SPELL_PTS.f}、聲調 ${SPELL_PTS.t} 分分開給分，全對者同樣加速度分。排序題順序全對才給分。</p>
     <div class="row wrap">
@@ -846,8 +861,8 @@ function sortRevealHTML(m) {
   const sel = sortSel(m);
   const changed = selKey(sel) !== (m.answer || '');
   const chosen = [...sel].sort().map((k) => `<button class="sort-sel" data-act="sunsel" data-v="${k}" title="取消這個正解">${sortChipsHTML(k)}<span class="x">✕</span></button>`).join('');
-  return `<div class="reveal sort-in"><span>${m.answer ? `已公布 ${m.answer.split(',').length} 個正解（改勾選後再按公布＝更正）`
-      : '勾選學生答案清單裡的正解（可以不只一個），或依序點出順序（可少於 6 個）後按「加入」：'}</span>
+  return `<div class="reveal sort-in"><span>${m.answer ? `已公布 ${m.answer.split(',').length} 個正解（可改選更正）`
+      : '勾選正解，或依序點數字加入：'}</span>
     <div class="sort-chosen">${chosen || '<span class="muted">尚未勾選正解</span>'}</div>
     <div class="sort-draft">${d ? sortChipsHTML(d) : ''}${'<span class="sc empty"></span>'.repeat(SORT_N - d.length)}</div>
     <div class="sort-pad">${Array.from({ length: SORT_N }, (_, i) => String(i + 1))
@@ -871,7 +886,7 @@ export function sortTallyHTML(s) {
   const rows = [...groups.values()].sort((a, b) => b.n - a.n || a.at - b.at);
   if (!rows.length) return `<div class="sp-tally"><p class="muted center">${m.state === 'open' ? '等待學生送出排序…' : '沒有人作答'}</p></div>`;
   return `<div class="sp-tally sort-tally">
-    <div class="sp-tally-head">👆 勾選正確的順序（可以多個），再按「公布答案」</div>
+    <div class="sp-tally-head">👆 勾選正解（可多個）再公布</div>
     ${rows.map((g) => {
       const on = sel.has(g.c);
       const cls = (on ? ' picked' : '') + (!m.answer ? '' : answerMatches(g.c, m.answer) ? ' correct' : ' wrong');
@@ -913,6 +928,8 @@ function keyDraft(m) {
   if (!keyDrafts.has(m.round)) keyDrafts.set(m.round, new Set(String(m.answer || '').split('').filter(Boolean)));
   return keyDrafts.get(m.round);
 }
+
+const toHalf = (v) => String(v).trim().replace(/[０-９]/g, (d) => String.fromCharCode(d.charCodeAt(0) - 0xFEE0));
 
 /** 事件委派：控制面板裡所有 data-act / data-set 元素。 */
 export function bindControls(root, act, { onCleared } = {}) {
@@ -986,6 +1003,18 @@ export function bindControls(root, act, { onCleared } = {}) {
     if (!b.disabled) b.click();
   });
   root.addEventListener('change', (e) => {
+    const sc = e.target.closest('[data-scale]');
+    if (sc) {
+      const next = { ...getScale(), [sc.dataset.scale]: /^\d{1,3}$/.test(toHalf(sc.value)) ? Number(toHalf(sc.value)) : NaN };
+      if (next.lo >= 0 && next.hi <= 100 && next.lo <= next.hi) {
+        try { localStorage.setItem(SCALE_KEY, JSON.stringify(next)); } catch {}
+        toast(`小組換算分數：${next.lo}～${next.hi} 分`);
+      } else toast('請輸入 0～100，最低分不可高於最高分');
+      // 控制區與設定各有一份輸入框，一起更新
+      document.querySelectorAll('[data-scale]').forEach((el) => { el.value = getScale()[el.dataset.scale]; });
+      redraw();
+      return;
+    }
     const el = e.target.closest('[data-set]');
     if (!el) return;
     if (el.dataset.set === 'qtype') { act.setQtype(el.value); return; }
@@ -1048,8 +1077,9 @@ const stamp = (d = new Date()) => {
 };
 
 /** 產生成績 CSV：一個教室一個檔，檔名＝民國日期＋班級名稱＋_教師名（例如 1151016KM21_詹宗龍.csv）。
+    v53：老師移除的學生（有分數或作答過）也列出，備註「已移除」；分組計分時加「小組總分」「換算分數」兩欄。
     答對題數＝是非／選擇題答對＋搶答被判 ✓；作答次數＝作答＋搶答次數；之後每題一欄作答明細。 */
-export function buildScoreFiles(s, when = new Date()) {
+export function buildScoreFiles(s, when = new Date(), scale = getScale()) {
   const raw = s.raw || {};
   const keys = raw.keys || {};
   const correct = {};
@@ -1065,6 +1095,7 @@ export function buildScoreFiles(s, when = new Date()) {
     for (const [uid, v] of Object.entries(list || {})) if (v === 'right') correct[uid] = (correct[uid] || 0) + 1;
   }
   const list = Object.entries(s.players).filter(([, p]) => p.approved).map(([uid, p]) => ({ uid, ...p }));
+  for (const [uid, p] of Object.entries(s.removed || {})) if (p.score || tried[uid]) list.push({ uid, ...p, gone: true });
   if (!list.length) return [];
   list.sort((a, b) => (b.score || 0) - (a.score || 0) || a.name.localeCompare(b.name, 'zh-Hant'));
   // 逐題作答明細：每題一欄，欄名附標準答案；格子＝學生答案＋✓／✗，搶答題記「搶答 ✓／✗」，沒作答留空
@@ -1080,10 +1111,16 @@ export function buildScoreFiles(s, when = new Date()) {
     }
     return '';
   };
+  const byGroup = groupScored(s.meta);
+  const totals = {};
+  if (byGroup) for (const p of list) if (p.group) totals[p.group] = (totals[p.group] || 0) + (p.score || 0);
+  const scaled = scaleGroups(totals, scale.lo, scale.hi);
+  const groupCells = (p) => (!byGroup ? [] : p.group ? [totals[p.group], scaled[p.group]] : ['', '']);
+  const anyGone = list.some((p) => p.gone);
   let rank = 0;
   const rows = list.map((p, i) => {
     if (i === 0 || (p.score || 0) !== (list[i - 1].score || 0)) rank = i + 1;
-    return [rank, textCell(p.cls || OTHER_CLASS), textCell(p.name), p.group ? groupLabel(p.group) : '', p.score || 0, correct[p.uid] || 0, tried[p.uid] || 0,
+    return [rank, textCell(p.cls || OTHER_CLASS), textCell(p.name), p.group ? groupLabel(p.group) : '', p.score || 0, ...groupCells(p), correct[p.uid] || 0, tried[p.uid] || 0, ...(anyGone ? [p.gone ? '已移除' : ''] : []),
       ...roundNos.map((n) => roundCell(p.uid, n))];
   });
   const className = cleanClassName(s.meta.className) || '未命名班級';
@@ -1091,7 +1128,7 @@ export function buildScoreFiles(s, when = new Date()) {
   const teacher = cleanClassName(String(s.meta.ownerName || '').split('@')[0]) || '老師';
   const csv = [
     ['台語線頂答題成績', `班級 ${className}`, `教室 ${s.rid}`, `題數 ${s.meta.round}`, when.toLocaleString('zh-TW', { hour12: false })],
-    ['名次', '學生班級', '姓名', '組別', '總分', '答對題數', '作答次數', ...roundHead],
+    ['名次', '學生班級', '姓名', '組別', '總分', ...(byGroup ? ['小組總分', `換算分數（${scale.lo}～${scale.hi}）`] : []), '答對題數', '作答次數', ...(anyGone ? ['備註'] : []), ...roundHead],
     ...rows,
   ].map((r) => r.map(csvCell).join(',')).join('\r\n');
   return [{ name: `${rocDate(when)}${className}_${teacher}.csv`, csv }];

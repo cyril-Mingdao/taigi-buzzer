@@ -628,3 +628,10 @@ body:has(.sort-ghost) { cursor: grabbing; user-select: none; -webkit-user-select
 .remote-page .ctl-main { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .remote-page .ctl-main .btn.big { width: 100%; min-width: 0; white-space: nowrap; padding-left: 4px; padding-right: 4px; }
 .remote-page .ctl-main [data-act="next"] { grid-column: 1 / -1; }
+
+/* v53：排序題提示固定一行；小組換算分數設定列 */
+.reveal.sort-in > span, .sort-tally .sp-tally-head { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.scale-set { display: flex; align-items: center; gap: 8px; margin: 8px 0; }
+.scale-set b, .scale-set label { white-space: nowrap; }
+.settings .scale-set label, .scale-set label { display: inline-flex; align-items: center; gap: 6px; width: auto; }
+.scale-set input { width: 2.9em; padding: 6px 2px; text-align: center; font: inherit; background: var(--black); color: var(--white); border: 1px solid var(--muted); border-radius: 8px; }

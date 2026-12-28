@@ -9,11 +9,11 @@
  *     學生頁用獨立的 Firebase app 名稱，才不會跟同一台電腦上的教師登入狀態互相覆蓋。
  */
 
-import { spellPoints, spellText, isSpellCode } from './spell.js?v=52';
+import { spellPoints, spellText, isSpellCode } from './spell.js?v=53';
 
 const SDK = 'https://www.gstatic.com/firebasejs/10.12.5';
 /** 網站版本：改版時連同各頁 import 的 ?v= 一起調高，手機才不會讀到快取舊檔 */
-export const APP_VERSION = '52';
+export const APP_VERSION = '53';
 
 export const TEACHERS = [
   'cyril@ms.mingdao.edu.tw',
@@ -310,8 +310,27 @@ export function rankBuzzes(buzzes, players, meta) {
   return out;
 }
 
-/** 排行榜：分組模式（each 除外）以組加總，其餘以個人計。 */
-export function leaderboard(players, meta) {
+/** v53：被老師移除的學生改存成 players/gone_{原 uid}（approved:false），分數與作答仍算進小組並寫進成績檔。
+    讀教室資料時一律先用 splitPlayers 分開，名單、名額、核准都只看 players。 */
+export const GONE = 'gone_';
+export function splitPlayers(all) {
+  const players = {}, removed = {};
+  for (const [k, p] of Object.entries(all || {})) {
+    if (k.startsWith(GONE)) removed[k.slice(GONE.length)] = p; else players[k] = p;
+  }
+  return { players, removed };
+}
+
+/** v53：小組總分 → 換算分數（線性）：最低分的組＝lo，最高分的組＝hi，四捨五入到整數；各組同分時都給 hi。
+    totals＝{ 組別: 總分 }，回傳 { 組別: 換算分數 }。 */
+export function scaleGroups(totals, lo, hi) {
+  const v = Object.values(totals);
+  const min = Math.min(...v), max = Math.max(...v);
+  return Object.fromEntries(Object.entries(totals).map(([g, t]) => [g, max === min ? hi : Math.round(lo + ((t - min) / (max - min)) * (hi - lo))]));
+}
+
+/** 排行榜：分組模式（each 除外）以組加總，其餘以個人計。removed＝被移除者，分組時分數仍算在該組。 */
+export function leaderboard(players, meta, removed = {}) {
   const byGroup = groupScored(meta);
   const units = new Map();
   for (const [uid, p] of Object.entries(players || {})) {
@@ -321,6 +340,13 @@ export function leaderboard(players, meta) {
     const u = units.get(key) || { key, name, score: 0, members: [] };
     u.score += p.score || 0;
     u.members.push(p);
+    units.set(key, u);
+  }
+  if (byGroup) for (const p of Object.values(removed)) {
+    if (!p.group || !p.score) continue;
+    const key = `g${p.group}`;
+    const u = units.get(key) || { key, name: groupLabel(p.group), score: 0, members: [] };
+    u.score += p.score;
     units.set(key, u);
   }
   // v37：成員依座號排序，存成「5號 王小明」字串供名次顯示

@@ -16,9 +16,9 @@
 <meta name="copyright" content="© 2026 詹宗龍（臺中明道中學）。保留一切權利。">
 <title>學生模式</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>💭</text></svg>">
-<link rel="stylesheet" href="fonts/tauhu.css?v=52">
-<link rel="stylesheet" href="assets/app.css?v=52">
-<link rel="stylesheet" href="assets/spell.css?v=52">
+<link rel="stylesheet" href="fonts/tauhu.css?v=53">
+<link rel="stylesheet" href="assets/app.css?v=53">
+<link rel="stylesheet" href="assets/spell.css?v=53">
 </head>
 <body>
 <main class="stu" id="main"><p class="muted center">載入中…</p></main>
@@ -27,13 +27,13 @@
 import {
   loadFirebase, authErrorText, showSetupNeeded, normalizeRoom, serverNow, esc, $, toast,
   DEPARTMENTS, OTHER_CLASS, DEFAULT_META, groupLabel, rankBuzzes, groupCap, groupScored,
-  optionList, optionText, isChoice, isMulti, isSpell, choicePoints, roundPoints, leaderboard, CORRECT_PTS,
+  optionList, optionText, isChoice, isMulti, isSpell, choicePoints, roundPoints, leaderboard, splitPlayers, CORRECT_PTS,
   isSort, SORT_N, SORT_COLORS, answerMatches, closestKey,
-} from './assets/core.js?v=52';
+} from './assets/core.js?v=53';
 import {
   INITIAL_ROWS, FINAL_TABS, TONES, GROUP_COLORS, initialCat, finalCat, toneFinal, encode, decode, spellText, spellParts,
-} from './assets/spell.js?v=52';
-import { sound } from './assets/sound.js?v=52';
+} from './assets/spell.js?v=53';
+import { sound } from './assets/sound.js?v=53';
 
 const main = $('#main');
 const params = new URL(location.href).searchParams;
@@ -103,10 +103,10 @@ async function boot() {
       return;
     }
     const meta = { ...DEFAULT_META, ...v.meta };
-    const players = v.players || {};
+    const { players, removed } = splitPlayers(v.players);
     const hadMe = !!(s && s.me);
     s = {
-      meta, players, me: players[uid] || null,
+      meta, players, removed, me: players[uid] || null,
       kicked: !!(v.kicked || {})[uid],
       buzz: ((v.buzzes || {})[meta.round] || {})[uid] || null,
       foul: ((v.fouls || {})[meta.round] || {})[uid] || null,
@@ -261,7 +261,7 @@ async function boot() {
 
   /** 活動結束：顯示自己（或自己組）的名次與分數。 */
   function renderEnded() {
-    const rows = leaderboard(s.players, s.meta);
+    const rows = leaderboard(s.players, s.meta, s.removed);
     let rank = 0;
     rows.forEach((u, i) => { if (i === 0 || u.score !== rows[i - 1].score) rank = i + 1; u.rank = rank; });
     const grouped = groupScored(s.meta) && s.me.group;

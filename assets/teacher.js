@@ -9,9 +9,9 @@ import {
   serverNow, esc, $, toast, ask, playerLabel, groupLabel, byGroupSeat, playerSorter, rankBuzzes, leaderboard,
   DEFAULT_META, GROUP_MODES, PENALTIES, QTYPES, optionList, optionText, isChoice,
   groupCap, groupScored, CORRECT_PTS, roundPoints, splitPlayers, scaleGroups, GONE, SCALE_KEY, DEFAULT_SCALE, validScale, isMulti, isSpell, isSort, isSortCode, sortChipsHTML, SORT_N, answerMatches, SAVE_ENDPOINT, googleAccessToken, OTHER_CLASS, cleanClassName, rocDate,
-} from './core.js?v=56';
-import { buildScoreXlsx, toBase64 } from './xlsx.js?v=56';
-import { parseTailo, encode, decode, spellText, spellChipHTML, spellParts, initialCat, finalCat, toneFinal, SPELL_PTS } from './spell.js?v=56';
+} from './core.js?v=57';
+import { buildScoreXlsx, toBase64 } from './xlsx.js?v=57';
+import { parseTailo, encode, decode, spellText, spellChipHTML, spellParts, initialCat, finalCat, toneFinal, SPELL_PTS } from './spell.js?v=57';
 
 /* ══ 登入關卡 ══════════════════════════════════════════════════════ */
 
@@ -394,7 +394,16 @@ export function makeActions(fb, rid, getState) {
       await fb.update(r('/players'), patch);
     },
     async clearRoom({ confirm = true } = {}) {
-      if (confirm && !(await ask({
+      // v57：有人作答、搶答或得分，成績卻還沒存檔就按「關閉教室」→ 先提醒，可直接改按「先儲存成績」
+      if (confirm && hasUnsavedScores(getState())) {
+        const res = await ask({
+          title: '⚠ 成績還沒存檔！',
+          message: '這間教室的成績還沒存到雲端硬碟。直接關閉會刪除所有學生的姓名、分數與作答紀錄，無法復原。',
+          ok: '💾 先儲存成績', alt: '不存檔，直接關閉', altDanger: true,
+        });
+        if (!res) return false;
+        if (res !== 'alt') return saveScores(fb, rid, getState, { confirmed: true });
+      } else if (confirm && !(await ask({
         title: '關閉並清除資料', message: '刪除本教室所有學生姓名與紀錄，此動作無法復原。', ok: '關閉並清除', danger: true,
       }))) return false;
       await fb.remove(fb.ref(fb.db, `buzzLive/${rid}`)).catch(() => {});
@@ -427,7 +436,7 @@ export function remainingSec(m) {
 }
 
 export const STATE_TEXT = { idle: '準備中', open: '搶答中', locked: '已鎖定' };
-export { qtypeLabel } from './core.js?v=56';
+export { qtypeLabel } from './core.js?v=57';
 export const stateText = (m) => (m.phase === 'ended' ? '活動結束'
   : m.state === 'open' && isChoice(m) ? '作答中' : STATE_TEXT[m.state]);
 
@@ -1174,11 +1183,19 @@ export function buildScoreFiles(s, when = new Date(), scale = s.scale || DEFAULT
   return [{ name: `${base}${groups.length ? '_小組換算' : ''}.xlsx`, csvName: `${base}.csv`, csv, bytes }];
 }
 
-async function saveScores(fb, rid, getState) {
+/** 教室裡有沒有值得存的成績：有人作答、搶答或得分（存檔成功會直接刪掉教室，所以教室還在＝還沒存）。 */
+function hasUnsavedScores(s) {
+  if (!s || !buildScoreFiles(s).length) return false;
+  const raw = s.raw || {};
+  return [raw.answers, raw.buzzes].some((x) => x && Object.keys(x).length)
+    || [...Object.values(s.players), ...Object.values(s.removed || {})].some((p) => p.score);
+}
+
+async function saveScores(fb, rid, getState, { confirmed = false } = {}) {
   const s = getState();
   const files = buildScoreFiles(s);
   if (!files.length) { toast('還沒有已核准的學生，沒有成績可存'); return false; }
-  if (!(await ask({
+  if (!confirmed && !(await ask({
     title: '儲存成績到雲端硬碟',
     message: `將存成 ${files.map((f) => f.name).join('、')}。成功後會關閉教室。`,
     ok: '儲存並關閉教室',

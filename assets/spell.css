@@ -57,7 +57,7 @@
 
 /* ══ 學生：拼音作答（一律橫式全螢幕；沿用拼音答題 v10 版面） ══ */
 #sp { position: fixed; top: 0; left: 0; transform-origin: 0 0; overflow: hidden; background: var(--black); color: var(--white); z-index: 30;
-  user-select: none; -webkit-user-select: none; touch-action: manipulation; -webkit-tap-highlight-color: transparent;
+  user-select: none; -webkit-user-select: none; touch-action: pan-x pan-y; -webkit-tap-highlight-color: transparent;
   font-family: "TaigiLo", 'Noto Sans', 'Noto Sans TC', 'Segoe UI', 'Microsoft JhengHei', sans-serif; }
 #sp button { font-family: "TaigiLo",  inherit; color: inherit; border: none; background: none; cursor: pointer; padding: 0; }
 .sp-compose { position: absolute; inset: 0; display: flex; flex-direction: column; padding: .35rem .5rem .45rem; gap: .35rem; }
@@ -76,6 +76,8 @@
 .sp-slot small { font-size: .7rem; font-weight: 500; }
 .sp-slot.filled { border: 2px solid var(--yellow); color: var(--yellow); }
 .sp-plus { color: #777; font-weight: 800; font-size: 1.1rem; }
+/* v57：倒數秒數固定在頂列自己的格子，不再浮在「送出」上面 */
+.sp-cd { flex: 0 0 auto; height: 100%; min-width: 3.6rem; display: flex; align-items: center; justify-content: center; }
 #sp .sp-tool { height: 100%; padding: 0 .7rem; border-radius: .5rem; background: var(--grey-d); border: 2px solid #444; font-size: .85rem; font-weight: 800; white-space: nowrap; }
 #sp .sp-send { height: 100%; padding: 0 1rem; border-radius: .5rem; background: #333; color: #777; font-size: 1.05rem; font-weight: 900; white-space: nowrap; }
 #sp .sp-send.ready { background: var(--yellow); color: var(--black); animation: sp-pulse 1s ease-in-out infinite alternate; }

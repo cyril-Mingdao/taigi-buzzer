@@ -16,9 +16,9 @@
 <meta name="copyright" content="© 2026 詹宗龍（臺中明道中學）。保留一切權利。">
 <title>學生模式</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>💭</text></svg>">
-<link rel="stylesheet" href="fonts/tauhu.css?v=56">
-<link rel="stylesheet" href="assets/app.css?v=56">
-<link rel="stylesheet" href="assets/spell.css?v=56">
+<link rel="stylesheet" href="fonts/tauhu.css?v=57">
+<link rel="stylesheet" href="assets/app.css?v=57">
+<link rel="stylesheet" href="assets/spell.css?v=57">
 </head>
 <body>
 <main class="stu" id="main"><p class="muted center">載入中…</p></main>
@@ -29,11 +29,11 @@ import {
   DEPARTMENTS, OTHER_CLASS, DEFAULT_META, groupLabel, rankBuzzes, groupCap, groupScored,
   optionList, optionText, isChoice, isMulti, isSpell, choicePoints, roundPoints, leaderboard, splitPlayers, CORRECT_PTS,
   isSort, SORT_N, SORT_COLORS, answerMatches, closestKey,
-} from './assets/core.js?v=56';
+} from './assets/core.js?v=57';
 import {
   INITIAL_ROWS, FINAL_TABS, TONES, GROUP_COLORS, initialCat, finalCat, toneFinal, encode, decode, spellText, spellParts,
-} from './assets/spell.js?v=56';
-import { sound } from './assets/sound.js?v=56';
+} from './assets/spell.js?v=57';
+import { sound } from './assets/sound.js?v=57';
 
 const main = $('#main');
 const params = new URL(location.href).searchParams;
@@ -44,6 +44,33 @@ const loadProfile = () => { try { return JSON.parse(localStorage.getItem(LS)) ||
 /** v36：「5號 王小明」→ { seat: '5', name: '王小明' }；舊資料沒有座號就整串當姓名。 */
 const splitSeat = (full) => { const mt = /^(\d{1,2})號 (.+)$/.exec(String(full || '')); return mt ? { seat: mt[1], name: mt[2] } : { seat: '', name: String(full || '') }; };
 const saveProfile = (p) => { try { localStorage.setItem(LS, JSON.stringify(p)); } catch {} };
+
+/* ── v57：防誤觸放大。iPad Safari 會忽略 maximum-scale，要另外擋雙指手勢；
+      萬一還是被放大（例如輔助功能），就放行手勢讓學生縮回，並嘗試自動還原 ── */
+const IS_IPAD = /iPad/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const isZoomed = () => !!window.visualViewport && window.visualViewport.scale > 1.02;
+document.documentElement.classList.add('stu-page');
+(() => {
+  const stop = (e) => { if (!isZoomed() && e.cancelable) e.preventDefault(); };
+  for (const t of ['gesturestart', 'gesturechange']) document.addEventListener(t, stop, { passive: false });
+  document.addEventListener('touchmove', (e) => { if (e.touches.length > 1) stop(e); }, { passive: false });
+  document.addEventListener('contextmenu', (e) => { if (!e.target.closest('input')) e.preventDefault(); });
+  const vp = document.querySelector('meta[name="viewport"]');
+  const base = vp.content;
+  let timer = null;
+  const check = () => {
+    const z = isZoomed();
+    const was = document.documentElement.classList.contains('zoomed');
+    document.documentElement.classList.toggle('zoomed', z);
+    if (was && !z) window.dispatchEvent(new Event('resize'));
+    clearTimeout(timer);
+    if (z) timer = setTimeout(() => {      // 重設 viewport 會讓瀏覽器回到原始比例
+      vp.content = `${base}, minimum-scale=1, user-scalable=no`;
+      setTimeout(() => { vp.content = base; }, 300);
+    }, 400);
+  };
+  if (window.visualViewport) window.visualViewport.addEventListener('resize', check);
+})();
 
 let rid = normalizeRoom(params.get('room'));
 if (!rid) askRoom(); else boot();
@@ -123,21 +150,26 @@ async function boot() {
   }, (e) => { main.innerHTML = `<div class="card center"><h2>無法讀取教室</h2><p>${esc(authErrorText(e))}</p></div>`; });
 
   setInterval(() => { if (s && s.foul && !isChoice(s.meta)) render(); }, 250);
-  // v48：老師按 10／20／30 秒倒數鈕時，學生手機右上角顯示剩餘秒數（時間到由老師端自動鎖定）
-  const cdBox = document.createElement('div');
-  cdBox.className = 'stu-cd'; cdBox.hidden = true; cdBox.setAttribute('aria-live', 'off');
-  document.body.appendChild(cdBox);
-  setInterval(() => {
+  // v48：老師按 10／20／30 秒倒數鈕時，學生手機顯示剩餘秒數（時間到由老師端自動鎖定）
+  // v57：不再浮在畫面上（會蓋住拼音題的「送出」）——拼音題放在頂列自己的格子，其他題型接在提示文字後面
+  const cdBox = document.createElement('span');
+  cdBox.className = 'stu-cd'; cdBox.setAttribute('aria-live', 'off');
+  const cdOn = () => {
     const m = s && s.meta;
-    const on = m && m.phase === 'game' && m.state === 'open' && m.countdownSec > 0 && typeof m.openAt === 'number' && s.me && s.me.approved;
-    if (!on) { cdBox.hidden = true; return; }
+    return !!(m && m.phase === 'game' && m.state === 'open' && m.countdownSec > 0 && typeof m.openAt === 'number' && s.me && s.me.approved);
+  };
+  function cdTick() {
+    const host = cdOn() ? (sp ? sp.querySelector('.sp-cd') : main.querySelector('.status')) : null;
+    if (!host) { cdBox.remove(); return; }
+    const m = s.meta;
     const left = Math.max(0, Math.ceil((m.openAt + m.countdownSec * 1000 - serverNow()) / 1000));
-    const txt = left > 0 ? `⏱ ${left}` : '⏱ 時間到';
+    const txt = left > 0 ? `⏱ ${left}` : '時間到';
     if (cdBox.textContent !== txt) cdBox.textContent = txt;
     cdBox.classList.toggle('hurry', left > 0 && left <= 5);
     cdBox.classList.toggle('over', left === 0);
-    cdBox.hidden = false;
-  }, 200);
+    if (cdBox.parentElement !== host) { host.appendChild(cdBox); if (!sp && isSort(m)) sortFit(); }
+  }
+  setInterval(cdTick, 200);
 
   function effects() {
     const m = s.meta;
@@ -155,6 +187,7 @@ async function boot() {
     spUsed = false;
     renderMain();
     if (!spUsed) spClose();
+    cdTick();
   }
   function renderMain() {
     if (!s) return;
@@ -500,6 +533,10 @@ async function boot() {
   window.addEventListener('pointermove', sortDragMove, { passive: false });
   window.addEventListener('pointerup', sortDragEnd);
   window.addEventListener('pointercancel', sortDragEnd);
+  // v57：手指全離開卻沒收到 pointerup（iPad 手勢打斷）時也要結束拖曳，否則畫面會停在拖曳中
+  const sortTouchDone = (e) => { if (sortDrag && !e.touches.length) sortDragEnd(); };
+  window.addEventListener('touchend', sortTouchDone);
+  window.addEventListener('touchcancel', sortTouchDone);
   /** 直式手機上下排、橫式左右排；數字字級跟著色塊大小（盡量放大）。 */
   function sortFit() {
     const grid = $('#sortGrid');
@@ -554,6 +591,8 @@ async function boot() {
     window.removeEventListener('resize', spLayout);
   }
   function spFullscreen() {
+    // v57：iPad 不進全螢幕——Safari 全螢幕時下滑或雙指一捏會縮小、退出，畫面容易卡住；iPad 夠大不需要
+    if (IS_IPAD) return;
     const el = document.documentElement;
     if (document.fullscreenElement || document.webkitFullscreenElement) return;
     const req = el.requestFullscreen || el.webkitRequestFullscreen;
@@ -566,7 +605,9 @@ async function boot() {
   /** 直拿手機時把覆蓋層轉 90 度成橫式；根字級隨畫面大小縮放。 */
   function spLayout() {
     if (!sp) return;
-    const vw = window.innerWidth, vh = window.innerHeight;
+    // iPad 被放大時 innerWidth／innerHeight 會變小，改用版面本身的尺寸，才不會把作答畫面排成一小塊
+    const de = document.documentElement;
+    const vw = isZoomed() ? de.clientWidth : window.innerWidth, vh = isZoomed() ? de.clientHeight : window.innerHeight;
     const portrait = vh > vw;
     const W = portrait ? vh : vw, H = portrait ? vw : vh;
     sp.style.width = `${W}px`; sp.style.height = `${H}px`;
@@ -637,11 +678,11 @@ async function boot() {
 
   function spCompose(force = false) {
     const m = s.meta;
-    const key = `c:${m.round}`;
+    const key = `c:${m.round}:${cdOn() ? 'cd' : ''}`;
     if (spKey === key && !force) return;
     spOpen();
     const st = spPick(m.round);
-    const keepScroll = force && sp.querySelector('.sp-fscroll') ? sp.querySelector('.sp-fscroll').scrollTop : 0;
+    const keepScroll = (force || (spKey || '').startsWith(`c:${m.round}:`)) && sp.querySelector('.sp-fscroll') ? sp.querySelector('.sp-fscroll').scrollTop : 0;
     spKey = key;
     const ready = st.i !== null && st.f !== null && st.t !== null;
     const slot = (v, label) => (v === null ? `<div class="sp-slot"><small>${label}</small></div>` : `<div class="sp-slot filled">${v === '' ? '∅' : esc(v)}</div>`);
@@ -658,6 +699,7 @@ async function boot() {
       <div class="sp-top">
         <div class="sp-who"><span class="sp-who-in"><span class="nm">${esc(s.me.name)}</span><span class="dot">・</span><span class="qn">第 ${esc(m.round)} 題</span></span></div>
         <div class="sp-combo">${slot(st.i, '聲母')}<span class="sp-plus">+</span>${slot(st.f, '韻母')}<span class="sp-plus">+</span>${slot(st.t, '聲調')}</div>
+        ${cdOn() ? '<div class="sp-cd"></div>' : ''}
         <button class="sp-tool" data-sp="clear">清除</button>
         <button class="sp-send${ready ? ' ready' : ''}" data-sp="send" ${ready ? '' : 'disabled'}>送出 ▶</button>
       </div>
@@ -667,6 +709,7 @@ async function boot() {
         <div class="sp-panel sp-p-tone"><div class="sp-ptitle">聲調</div><div class="sp-tgrid">${tones}</div></div>
       </div></section>`;
     const box = sp.querySelector('.sp-fscroll');
+    cdTick();
     box.scrollTop = keepScroll;
     box.addEventListener('scroll', spSyncTab, { passive: true });
     spLayout();
@@ -684,7 +727,7 @@ async function boot() {
   }
   function spClick(e) {
     const b = e.target.closest('button');
-    if (!b || !s || spKey !== `c:${s.meta.round}`) return;
+    if (!b || !s || !(spKey || '').startsWith(`c:${s.meta.round}:`)) return;
     const m = s.meta;
     const st = spPick(m.round);
     if ('ptab' in b.dataset) {

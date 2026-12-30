@@ -618,7 +618,9 @@ body:has(.sort-ghost) { cursor: grabbing; user-select: none; -webkit-user-select
 .ctl-main .btn.unlock { border-color: var(--yellow); color: var(--yellow); }
 .ctl-main .btn.unlock:disabled { border-color: var(--muted); color: var(--muted); }
 /* 學生手機：右上角倒數（最後 5 秒變紅閃動） */
-.stu-cd { position: fixed; top: 64px; right: 12px; z-index: 50; background: var(--yellow); color: var(--black); font-weight: 900; font-size: 1.6rem; line-height: 1; padding: 8px 14px; border-radius: 999px; box-shadow: 0 4px 14px rgba(0,0,0,.4); font-variant-numeric: tabular-nums; }
+.stu-cd { display: inline-block; vertical-align: middle; margin-left: 10px; pointer-events: none; background: var(--yellow); color: var(--black); font-weight: 900; font-size: 1.15em; line-height: 1; padding: 5px 12px; border-radius: 999px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.sp-cd .stu-cd { margin: 0; padding: .35rem .55rem; font-size: 1.15rem; }
+.sp-cd .stu-cd.over { font-size: .85rem; }
 .stu-cd[hidden] { display: none; }
 .stu-cd.hurry { background: var(--red); color: var(--white); animation: cdpulse 1s ease-in-out infinite; }
 .stu-cd.over { background: #2A2A2A; color: var(--white); }
@@ -675,3 +677,15 @@ body:has(.sort-ghost) { cursor: grabbing; user-select: none; -webkit-user-select
 }
 @media (max-width: 400px) { .remote-page .end-row { gap: 6px; } .remote-page .end-row .btn { min-width: 0; white-space: nowrap; padding-left: 2px; padding-right: 2px; font-size: min(1rem, 3.7vw); } }
 .remote-page .btn.sm { white-space: nowrap; flex-shrink: 0; }
+
+/* ── v57：學生頁防誤觸放大（iPad 雙指／雙擊縮放、長按放大鏡）。萬一已被放大，html.zoomed 會放行手勢讓學生縮回 ── */
+html.stu-page { -webkit-text-size-adjust: 100%; overscroll-behavior: none; }
+.stu-page body { overscroll-behavior: none; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+.stu-page input, .stu-page select { -webkit-user-select: text; user-select: text; }
+:where(.stu-page, .stu-page *) { touch-action: pan-x pan-y; }
+.stu-page .buzz, .stu-page .sort-x { touch-action: pan-x pan-y; }
+html.zoomed, html.zoomed * { touch-action: auto !important; }
+
+/* ── v57：對話框三顆按鈕（提醒存檔）在手機上放不下就換行，文字不折行 ── */
+.dlg-actions { flex-wrap: wrap; }
+.dlg-actions .btn { white-space: nowrap; }

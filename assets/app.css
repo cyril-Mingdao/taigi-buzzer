@@ -688,4 +688,6 @@ html.zoomed, html.zoomed * { touch-action: auto !important; }
 
 /* ── v57：對話框三顆按鈕（提醒存檔）在手機上放不下就換行，文字不折行 ── */
 .dlg-actions { flex-wrap: wrap; }
-.dlg-actions .btn { white-space: nowrap; }
+/* v58：按鈕撐滿整列，換行後左邊也不留大片空白 */
+.dlg-actions .btn { white-space: nowrap; flex: 1 1 auto; }
+.remote-page .ctl-main [data-act="clear"] { grid-column: 1 / -1; }

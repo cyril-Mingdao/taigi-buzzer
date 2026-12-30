@@ -63,22 +63,22 @@ export function buildScoreXlsx(t) {
   const g1 = 5, g2 = g1 + t.groups.length - 1;               // 小組換算：第 4 列表頭、第 5 列起
   const grouped = t.byGroup && t.groups.length > 0;
   if (grouped) {
-    const E = `$E$${g1}:$E$${g2}`;
+    const T = `$F$${g1}:$F$${g2}`;            // v59：A 組別、B 組員、C 換算分數、D 組員分數合計、E 加分、F 小組總分
     const rows = [
       [c(`${t.className}　小組換算成績`, S.title)],
       [c('最低分', S.label), c(t.lo, S.input), c('最高分', S.label), c(t.hi, S.input), c('← 黃底兩格可改，全部自動重算', S.note)],
       [],
-      ['組別', '組員', '組員分數合計', '加分', '小組總分', '換算分數'].map((h) => c(h, S.head)),
+      ['組別', '組員', '換算分數', '組員分數合計', '加分', '小組總分'].map((h) => c(h, S.head)),
       ...t.groups.map((g, i) => {
         const r = g1 + i;
         return [c(g.name, S.center), c(g.members.join('、'), S.left),
+          c(g.scaled, S.score, `IF(MAX(${T})=MIN(${T}),$D$2,ROUND($B$2+(F${r}-MIN(${T}))/(MAX(${T})-MIN(${T}))*($D$2-$B$2),0))`),
           c(g.total, S.center, `SUMIF(個人成績!$D$${first}:$D$${last},A${r},個人成績!$E$${first}:$E$${last})`),
-          c(0, S.add), c(g.total, S.center, `C${r}+D${r}`),
-          c(g.scaled, S.score, `IF(MAX(${E})=MIN(${E}),$D$2,ROUND($B$2+(E${r}-MIN(${E}))/(MAX(${E})-MIN(${E}))*($D$2-$B$2),0))`)];
+          c(0, S.add), c(g.total, S.center, `D${r}+E${r}`)];
       }),
     ];
     const memberW = Math.min(90, Math.max(30, ...t.groups.map((g) => textWidth(g.members.join('、')) + 3)));
-    sheets.push({ name: '小組換算', rows, widths: [11, memberW, 15, 11, 12, 12], heights: { 1: 22, 2: 18, 4: 18 } });
+    sheets.push({ name: '小組換算', rows, widths: [11, memberW, 12, 15, 11, 12], heights: { 1: 22, 2: 18, 4: 18 } });
   }
   const anyGone = t.people.some((p) => p.gone);
   const groupByName = Object.fromEntries(t.groups.map((g) => [g.name, g]));
@@ -90,7 +90,7 @@ export function buildScoreXlsx(t) {
     ...t.people.map((p, i) => {
       const r = first + i, g = groupByName[p.group];
       return [c(p.rank, S.center), c(p.cls, S.center), c(p.name, S.left), c(p.group, S.center), c(p.score, S.center),
-        ...(!grouped ? [] : g ? [c(g.total, S.center, fromGroup('E', r)), c(g.scaled, S.score, fromGroup('F', r))] : [c('', S.center), c('', S.center)]),
+        ...(!grouped ? [] : g ? [c(g.total, S.center, fromGroup('F', r)), c(g.scaled, S.score, fromGroup('C', r))] : [c('', S.center), c('', S.center)]),
         c(p.right, S.center), c(p.tried, S.center), ...(anyGone ? [c(p.gone ? '已移除' : '', S.center)] : []),
         ...p.rounds.map((x) => c(x, String(x).includes('✗') ? S.wrong : S.center))];
     }),

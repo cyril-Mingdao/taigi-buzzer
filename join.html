@@ -16,9 +16,9 @@
 <meta name="copyright" content="© 2026 詹宗龍（臺中明道中學）。保留一切權利。">
 <title>學生模式</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>💭</text></svg>">
-<link rel="stylesheet" href="fonts/tauhu.css?v=59">
-<link rel="stylesheet" href="assets/app.css?v=59">
-<link rel="stylesheet" href="assets/spell.css?v=59">
+<link rel="stylesheet" href="fonts/tauhu.css?v=60">
+<link rel="stylesheet" href="assets/app.css?v=60">
+<link rel="stylesheet" href="assets/spell.css?v=60">
 </head>
 <body>
 <main class="stu" id="main"><p class="muted center">載入中…</p></main>
@@ -29,11 +29,11 @@ import {
   DEPARTMENTS, OTHER_CLASS, DEFAULT_META, groupLabel, rankBuzzes, groupCap, groupScored,
   optionList, optionText, isChoice, isMulti, isSpell, choicePoints, roundPoints, leaderboard, splitPlayers, CORRECT_PTS,
   isSort, SORT_N, SORT_COLORS, answerMatches, closestKey,
-} from './assets/core.js?v=59';
+} from './assets/core.js?v=60';
 import {
   INITIAL_ROWS, FINAL_TABS, TONES, GROUP_COLORS, initialCat, finalCat, toneFinal, encode, decode, spellText, spellParts,
-} from './assets/spell.js?v=59';
-import { sound } from './assets/sound.js?v=59';
+} from './assets/spell.js?v=60';
+import { sound } from './assets/sound.js?v=60';
 
 const main = $('#main');
 const params = new URL(location.href).searchParams;
@@ -167,7 +167,7 @@ async function boot() {
     if (cdBox.textContent !== txt) cdBox.textContent = txt;
     cdBox.classList.toggle('hurry', left > 0 && left <= 5);
     cdBox.classList.toggle('over', left === 0);
-    if (cdBox.parentElement !== host) { host.appendChild(cdBox); if (!sp && isSort(m)) sortFit(); }
+    if (cdBox.parentElement !== host) host.appendChild(cdBox);
   }
   setInterval(cdTick, 200);
 
@@ -289,7 +289,7 @@ async function boot() {
     if (isChoice(m)) return renderAnswer();
     renderBuzz();
   }
-  // 排序題的學生頁拿掉 520px 寬度上限，橫式手機色塊才填得滿
+  // 排序題的學生頁拿掉 520px 寬度上限，橫式手機與平板才填得滿
   const sortWide = (on) => main.classList.toggle('sort-wide', on);
 
   /** 活動結束：顯示自己（或自己組）的名次與分數。 */
@@ -411,67 +411,54 @@ async function boot() {
     if (sm) sm.onclick = () => { if (sel.size) send([...sel].sort().join('')); };
   }
 
-  /* ── 排序題：沿用「排序舉牌」網頁——1–6 色塊拖曳排順序（直式上下排、橫式左右排），
-        右上角 ✖ 移除不要的選項，「上一步／下一步」復原；按「送出」後不能改 ── */
-  const FULL = Array.from({ length: SORT_N }, (_, i) => String(i + 1)).join('');
-  const sortHist = new Map();     // 每題的排列紀錄 { stack: [順序…], idx }
-  const hist = (round) => { if (!sortHist.has(round)) sortHist.set(round, { stack: [FULL], idx: 0 }); return sortHist.get(round); };
-  const sortOrder = (round) => { const h = hist(round); return h.stack[h.idx]; };
-  function setOrder(round, next) {
-    const h = hist(round);
-    if (next === h.stack[h.idx]) return;
-    h.stack = h.stack.slice(0, h.idx + 1);
-    h.stack.push(next);
-    h.idx++;
-    navigator.vibrate && navigator.vibrate(15);
-  }
-  let sortDrag = null;
-  const ICON_UNDO = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 4 9l5-5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg>';
-  const ICON_REDO = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 14 5-5-5-5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg>';
+  /* ── 排序題（v60 點選填入）：點下方數字依序填進六格，再點一次數字或格子就收回；
+        收回的格子留空，下一個數字先補這格。中間有空格不能送出；只排前幾格可以送出。送出後不能改 ── */
+  const sortSlots = new Map();     // 每題排到一半的六格，例 ['3','','5','','','']
+  const slotsOf = (round) => { if (!sortSlots.has(round)) sortSlots.set(round, Array(SORT_N).fill('')); return sortSlots.get(round); };
 
   function renderSort() {
     const m = s.meta;
     const mine = s.answer ? s.answer.c : (pending && pending.startsWith(`ans${m.round}:`) ? pending.slice(`ans${m.round}:`.length) : null);
-    const canMove = m.state === 'open' && !mine;
-    const order = mine || sortOrder(m.round);
-    const h = hist(m.round);
+    const canPick = m.state === 'open' && !mine;
+    const idle = m.state === 'idle' && !mine;   // 還沒開始：數字鍵先亮出來但不能按
+    const slots = mine ? Array.from({ length: SORT_N }, (_, i) => mine[i] || '') : slotsOf(m.round);
+    const n = slots.filter(Boolean).length;
+    const next = slots.indexOf('');
+    const gap = next >= 0 && next < n;   // 前面有空格
     const key = m.answer && mine ? (String(m.answer).includes(',') ? closestKey(mine, m.answer) : m.answer) : null;
     let status;
     const got = m.answer ? (roundPoints(m, s.roundAnswers, m.answer)[uid] || 0) : 0;
     const keyText = m.answer ? String(m.answer).split(',').join(' 或 ') : '';
     if (m.answer) status = !mine ? `答案是 ${keyText}，你沒有作答` : answerMatches(mine, m.answer) ? `🎉 答對了！+${got}` : `答錯了，答案是 ${keyText}`;
     else if (mine) status = '已送出，等老師公布答案';
-    else if (m.state === 'open') status = '按住拖到任何位置・✖ 移除・按送出';
+    else if (m.state === 'open') status = gap ? `第 ${next + 1} 格還空著，點數字補上` : n === SORT_N ? '排好了，按送出' : '點數字填入，再點一次收回';
     else if (m.state === 'locked') status = '時間到';
     else status = `第 ${esc(m.round)} 題・排序題，等老師說開始…`;
-    const blocks = order.split('').map((d, i) => {
-      const [bg, fg] = SORT_COLORS[d];
-      const mark = key ? (key[i] === d ? ' ok' : ' ng') : '';
-      return `<div class="sort-blk${mark}${canMove ? '' : ' fixed'}" data-d="${d}" style="background:${bg};color:${fg}"><span class="sort-num">${d}</span>${canMove ? `<button class="sort-x" data-x="${d}" aria-label="移除 ${d}">✖</button>` : ''}</div>`;
-    }).join('') || '<div class="sort-empty">選項都移除了，按「上一步」或「重排」</div>';
+    const color = (d) => `style="background:${SORT_COLORS[d][0]};color:${SORT_COLORS[d][1]}"`;
+    const slotHTML = slots.map((d, i) => (d
+      ? `<button class="f${key ? (key[i] === d ? ' ok' : ' ng') : ''}" ${color(d)} data-i="${i}" aria-label="第 ${i + 1} 格 ${d}${canPick ? '，點一下收回' : ''}" ${canPick ? '' : 'disabled'}>${d}</button>`
+      : `<button class="e${canPick && i === next ? ' next' : ''}" aria-label="第 ${i + 1} 格，空的" disabled></button>`)).join('');
+    const padHTML = Array.from({ length: SORT_N }, (_, i) => String(i + 1)).map((d) => (slots.includes(d)
+      ? `<button class="u" data-d="${d}" aria-label="收回 ${d}" ${canPick ? '' : 'disabled'}>${d}</button>`
+      : `<button class="a" ${color(d)} data-d="${d}" ${canPick ? '' : 'disabled'}>${d}</button>`)).join('');
     const html = `${header()}<div class="status">${status}</div>
-      <div class="sort-grid" id="sortGrid">${blocks}</div>
-      ${canMove ? `<div class="sort-acts">
-        <button class="btn sort-ico" id="sortUndo" title="上一步" aria-label="上一步" ${h.idx > 0 ? '' : 'disabled'}>${ICON_UNDO}</button>
-        <button class="btn sort-ico" id="sortRedo" title="下一步" aria-label="下一步" ${h.idx < h.stack.length - 1 ? '' : 'disabled'}>${ICON_REDO}</button>
-        <button class="btn" id="sortReset" ${order === FULL ? 'disabled' : ''}>重排</button>
-        <button class="btn btn-yellow big" id="sortSend" ${order ? '' : 'disabled'}>送出</button></div>` : ''}`;
-    if (sortDrag) return;              // 拖曳中不重畫，放開後再畫
+      <div class="ts${canPick || idle ? '' : ' done'}"><div class="ts-ans"><div class="ts-cap"><span>我的排序（左 → 右）</span><small>${n}／${SORT_N}</small></div>
+        <div class="ts-slots">${slotHTML}</div></div>
+      ${canPick || idle ? `<div class="ts-pad${idle ? ' wait' : ''}">${padHTML}</div>` : ''}
+      ${canPick ? `
+      <div class="ts-acts"><button class="btn" id="sortClear" ${n ? '' : 'disabled'}>清除</button>
+        <button class="btn btn-yellow" id="sortSend" ${n && !gap ? '' : 'disabled'}>送出</button></div>` : ''}</div>`;
     if (main._html === html) return;
     main._html = html; main.innerHTML = html;
-    sortFit();
-    if (!canMove) return;
-    const grid = $('#sortGrid');
-    grid.querySelectorAll('.sort-blk').forEach((b) => sortEnableDrag(b, grid, m.round));
-    grid.querySelectorAll('.sort-x').forEach((x) => {
-      x.addEventListener('pointerdown', (e) => e.stopPropagation());
-      x.onclick = (e) => { e.stopPropagation(); setOrder(m.round, sortOrder(m.round).replace(x.dataset.x, '')); render(); };
+    if (!canPick) return;
+    const change = (fn) => { fn(slotsOf(m.round)); navigator.vibrate && navigator.vibrate(15); render(); };
+    main.querySelectorAll('.ts-slots [data-i]').forEach((b) => { b.onclick = () => change((a) => { a[b.dataset.i] = ''; }); });
+    main.querySelectorAll('.ts-pad [data-d]').forEach((b) => {
+      b.onclick = () => change((a) => { const i = a.indexOf(b.dataset.d); if (i >= 0) a[i] = ''; else a[a.indexOf('')] = b.dataset.d; });
     });
-    $('#sortUndo').onclick = () => { if (h.idx > 0) { h.idx--; render(); } };
-    $('#sortRedo').onclick = () => { if (h.idx < h.stack.length - 1) { h.idx++; render(); } };
-    $('#sortReset').onclick = () => { setOrder(m.round, FULL); render(); };
+    $('#sortClear').onclick = () => change((a) => a.fill(''));
     $('#sortSend').onclick = async () => {
-      const c = sortOrder(m.round);
+      const c = slotsOf(m.round).join('');
       if (!c) return;
       pending = `ans${m.round}:${c}`;
       sound.buzz(); navigator.vibrate && navigator.vibrate(40);
@@ -480,76 +467,6 @@ async function boot() {
       catch { pending = null; toast('送出失敗（可能已鎖定）'); render(); }
     };
   }
-  /** 自由拖曳（v29）：按住色塊（手指或滑鼠）後，色塊會跟著移動，原位變成虛線空位；
-      移到哪裡，空位就跑到哪裡（依手指位置和各色塊中線判斷），放開就插在空位。 */
-  function sortEnableDrag(btn, grid, round) {
-    btn._sort = { grid, round };
-    btn.addEventListener('pointerdown', (e) => {
-      if (e.target.closest('.sort-x') || sortDrag) return;
-      if (e.button != null && e.button > 0) return;     // 只接受左鍵／手指
-      e.preventDefault();
-      const r = btn.getBoundingClientRect();
-      const ghost = btn.cloneNode(true);
-      ghost.querySelector('.sort-x')?.remove();
-      ghost.classList.add('sort-ghost');
-      Object.assign(ghost.style, { width: `${r.width}px`, height: `${r.height}px`, left: `${r.left}px`, top: `${r.top}px` });
-      document.body.appendChild(ghost);
-      btn.classList.add('placeholder');
-      sortDrag = { btn, ghost, dx: e.clientX - r.left, dy: e.clientY - r.top, id: e.pointerId };
-      try { btn.setPointerCapture(e.pointerId); } catch {}
-      navigator.vibrate && navigator.vibrate(20);
-    });
-  }
-  /** 拖曳中：色塊跟著指標走，並把空位移到最接近的位置。 */
-  function sortDragMove(e) {
-    if (!sortDrag || (sortDrag.id != null && e.pointerId !== sortDrag.id)) return;
-    e.preventDefault();
-    const { btn, ghost, dx, dy } = sortDrag;
-    ghost.style.left = `${e.clientX - dx}px`;
-    ghost.style.top = `${e.clientY - dy}px`;
-    const { grid } = btn._sort;
-    const row = getComputedStyle(grid).flexDirection === 'row';   // 依實際排版判斷左右或上下
-    const others = [...grid.children].filter((b) => b !== btn && b.classList.contains('sort-blk'));
-    const pos = row ? e.clientX : e.clientY;
-    let before = null;
-    for (const b of others) {
-      const r = b.getBoundingClientRect();
-      if (pos < (row ? r.left + r.width / 2 : r.top + r.height / 2)) { before = b; break; }
-    }
-    if (before ? btn.nextElementSibling !== before : grid.lastElementChild !== btn) grid.insertBefore(btn, before);
-  }
-  /** 放開：記下新順序再重畫。手指移出色塊或瀏覽器沒送 pointerup 時，由 window 的監聽補上，不會卡在拖曳中。 */
-  function sortDragEnd(e) {
-    if (!sortDrag || (e && sortDrag.id != null && e.pointerId != null && e.pointerId !== sortDrag.id)) return;
-    const { btn, ghost } = sortDrag;
-    sortDrag = null;
-    ghost.remove();
-    btn.classList.remove('placeholder');
-    const { grid, round } = btn._sort;
-    setOrder(round, [...grid.children].filter((b) => b.classList.contains('sort-blk')).map((b) => b.dataset.d).join(''));
-    main._html = null;
-    render();
-  }
-  window.addEventListener('pointermove', sortDragMove, { passive: false });
-  window.addEventListener('pointerup', sortDragEnd);
-  window.addEventListener('pointercancel', sortDragEnd);
-  // v57：手指全離開卻沒收到 pointerup（iPad 手勢打斷）時也要結束拖曳，否則畫面會停在拖曳中
-  const sortTouchDone = (e) => { if (sortDrag && !e.touches.length) sortDragEnd(); };
-  window.addEventListener('touchend', sortTouchDone);
-  window.addEventListener('touchcancel', sortTouchDone);
-  /** 直式手機上下排、橫式左右排；數字字級跟著色塊大小（盡量放大）。 */
-  function sortFit() {
-    const grid = $('#sortGrid');
-    if (!grid) return;
-    grid.classList.toggle('row', window.innerWidth > window.innerHeight);
-    grid.querySelectorAll('.sort-blk').forEach((b) => {
-      const sz = Math.min(b.clientWidth * 0.62, b.clientHeight * 0.72);
-      if (sz > 0) b.querySelector('.sort-num').style.fontSize = `${sz}px`;
-      const x = b.querySelector('.sort-x');
-      if (x) x.style.fontSize = `${Math.max(14, Math.min(26, Math.min(b.clientWidth, b.clientHeight) * 0.16))}px`;
-    });
-  }
-  window.addEventListener('resize', () => { if (s && isSort(s.meta)) sortFit(); });
 
   /* ── 拼音題：作答中與送出後都是橫式全螢幕的覆蓋層（#sp），版面沿用「羅馬字拼音答題」v10 ── */
   let sp = null;            // 覆蓋層元素

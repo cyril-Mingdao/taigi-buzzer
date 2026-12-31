@@ -9,11 +9,11 @@
  *     學生頁用獨立的 Firebase app 名稱，才不會跟同一台電腦上的教師登入狀態互相覆蓋。
  */
 
-import { spellPoints, spellText, isSpellCode } from './spell.js?v=59';
+import { spellPoints, spellText, isSpellCode } from './spell.js?v=60';
 
 const SDK = 'https://www.gstatic.com/firebasejs/10.12.5';
 /** 網站版本：改版時連同各頁 import 的 ?v= 一起調高，手機才不會讀到快取舊檔 */
-export const APP_VERSION = '59';
+export const APP_VERSION = '60';
 
 export const TEACHERS = [
   'cyril@ms.mingdao.edu.tw',
@@ -59,7 +59,7 @@ export const QTYPES = { buzz: '搶答', tf: '是非', ab: '選擇 A–B', abcd: 
 export const isChoice = (m) => m.qtype !== 'buzz';
 /** 拼音題：學生選聲母＋韻母＋聲調，答案存成 ts|iah|8（見 spell.js）。 */
 export const isSpell = (m) => m.qtype === 'spell';
-/** 排序題（v27，沿用「排序舉牌」網頁）：學生把 1–6 色塊拖曳排好順序（v28 起可按 ✖ 移除不要的選項），答案存成 1～6 碼數字串，例如 315264、3152；全對才給分。
+/** 排序題（v27，沿用「排序舉牌」網頁）：學生點 1–6 數字依序填入六格（v60；v28 起可以只排前幾個），答案存成 1～6 碼數字串，例如 315264、3152；全對才給分。
     正解可以不只一種：標準答案存成逗號分隔，例如 315264,315246，學生符合其中任一個就算對。 */
 export const isSort = (m) => m.qtype === 'sort';
 export const SORT_N = 6;
